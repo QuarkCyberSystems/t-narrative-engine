@@ -49,10 +49,20 @@ export function ConnectionEditor(props: { scene: Scene; connection: Connection }
       </div>
 
       <Field
-        label="Label"
-        hint={source?.type === 'choice' ? 'Shown to the player as the choice option.' : 'Optional.'}
+        label={connection.checkResult ? 'Narrative title' : 'Label'}
+        hint={
+          source?.type === 'choice'
+            ? 'Shown to the player as the choice option.'
+            : connection.checkResult
+              ? `The dramatic name of this ${connection.checkResult} outcome — writer-only, never shown to the player.`
+              : 'Optional.'
+        }
       >
-        <TextInput value={connection.label} onChange={(v) => patch((c) => (c.label = v))} />
+        <TextInput
+          value={connection.label}
+          onChange={(v) => patch((c) => (c.label = v))}
+          placeholder={connection.checkResult ? 'e.g. “The Date Doesn\'t Fit”' : undefined}
+        />
       </Field>
 
       {source?.type === 'check' && (

@@ -66,6 +66,9 @@ interface ProjectStore {
   /** A selected line inside a beat — drives the Context Inspector. */
   selectedContentId: string | null
   selectContent: (nodeId: string, contentId: string | null) => void
+  /** Evidence opened in the Inspector (overrides other selection display). */
+  inspectorEvidenceId: string | null
+  openEvidence: (evidenceId: string | null) => void
   /** Set by "Play from here" — consumed by the Play view. */
   playFrom: { sceneId: string; nodeId: string } | null
   setPlayFrom: (playFrom: { sceneId: string; nodeId: string } | null) => void
@@ -155,6 +158,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
     selectedNodeId: null,
     selectedConnectionId: null,
     selectedContentId: null,
+    inspectorEvidenceId: null,
     playFrom: null,
     setPlayFrom: (playFrom) => set({ playFrom }),
 
@@ -249,13 +253,30 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
         selectedNodeId: null,
         selectedConnectionId: null,
         selectedContentId: null,
+        inspectorEvidenceId: null,
       }),
     selectNode: (nodeId) =>
-      set({ selectedNodeId: nodeId, selectedConnectionId: null, selectedContentId: null }),
+      set({
+        selectedNodeId: nodeId,
+        selectedConnectionId: null,
+        selectedContentId: null,
+        inspectorEvidenceId: null,
+      }),
     selectConnection: (connectionId) =>
-      set({ selectedConnectionId: connectionId, selectedNodeId: null, selectedContentId: null }),
+      set({
+        selectedConnectionId: connectionId,
+        selectedNodeId: null,
+        selectedContentId: null,
+        inspectorEvidenceId: null,
+      }),
     selectContent: (nodeId, contentId) =>
-      set({ selectedNodeId: nodeId, selectedContentId: contentId, selectedConnectionId: null }),
+      set({
+        selectedNodeId: nodeId,
+        selectedContentId: contentId,
+        selectedConnectionId: null,
+        inspectorEvidenceId: null,
+      }),
+    openEvidence: (evidenceId) => set({ inspectorEvidenceId: evidenceId }),
   }
 })
 

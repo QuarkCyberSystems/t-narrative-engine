@@ -247,7 +247,14 @@ export function StoryView() {
       {/* Context Inspector: selection-aware right panel */}
       {scene && (
         <div className="w-96 shrink-0 overflow-y-auto border-l border-zinc-900">
-          <Inspector scene={scene} onDeleteNode={requestDeleteNode} />
+          <Inspector
+            scene={scene}
+            onDeleteNode={requestDeleteNode}
+            onShowInGraph={(nodeId) => {
+              selectNode(nodeId)
+              setMode('graph')
+            }}
+          />
         </div>
       )}
 

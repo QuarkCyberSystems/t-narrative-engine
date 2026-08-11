@@ -94,9 +94,12 @@ export function SearchPalette(props: { onClose: () => void }) {
       for (const conn of scene.connections) {
         if (match(conn.label))
           results.push({
-            kind: 'choice option',
+            // Narrative branch titles (check outcomes) vs choice options.
+            kind: conn.checkResult ? 'branch' : 'choice option',
             title: conn.label,
-            context: `in ${scene.title}`,
+            context: conn.checkResult
+              ? `${conn.checkResult} outcome in ${scene.title}`
+              : `in ${scene.title}`,
             view: 'story',
             sceneId: scene.id,
             nodeId: conn.sourceNodeId,

@@ -175,6 +175,19 @@ export function validateProject(project: Project): ValidationIssue[] {
           add('warning', `Check ${where} has no failure outcome.`, scene.id, node.id)
         if (outs.length > 0 && !outs.some((c) => c.checkResult === 'success' || c.checkResult === null))
           add('warning', `Check ${where} has no success outcome.`, scene.id, node.id)
+        // Substantial branches deserve dramatic names, not "Success"/"Failure"
+        // (spec v0.4 §49-50). Substantial = it leads to a beat.
+        for (const c of outs) {
+          if (!c.checkResult || c.label) continue
+          const target = scene.nodes.find((n) => n.id === c.targetNodeId)
+          if (target?.type === 'beat')
+            add(
+              'info',
+              `Check ${where} uses the default name “${c.checkResult}” for a branch leading to “${target.title || 'a beat'}” — consider a narrative title.`,
+              scene.id,
+              node.id,
+            )
+        }
         if (!node.check?.variableId)
           add('error', `Check ${where} has no skill variable selected.`, scene.id, node.id)
         else if (!getVariable(project, node.check.variableId))

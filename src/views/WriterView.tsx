@@ -14,7 +14,7 @@ import { ConditionsEditor } from '../components/ConditionsEditor'
 import { EffectsEditor } from '../components/EffectsEditor'
 import { Popover } from '../components/ui'
 import { NODE_COLORS } from './GraphCanvas'
-import { branchLabel, walkScene, type WalkStep } from './branch'
+import { branchHint, branchLabel, walkScene, type WalkStep } from './branch'
 
 /**
  * Writer View: the scene as a script-like document, focused on ONE branch at
@@ -43,6 +43,7 @@ export function WriterView(props: {
   onShowInGraph: (nodeId: string) => void
 }) {
   const { scene, branchPath, setBranchPath } = props
+  const project = useProject()
   const update = useProjectStore((s) => s.update)
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const [focusId, setFocusId] = useState<string | null>(null)
@@ -148,6 +149,16 @@ export function WriterView(props: {
     setBranchPath([...upTo, connectionId])
   }
 
+  /** Return to a branch point: keep the picks made before it, drop the rest. */
+  function backTo(nodeId: string) {
+    const upTo: string[] = []
+    for (const step of walk.steps) {
+      if (step.node.id === nodeId) break
+      if (step.chosenConnectionId) upTo.push(step.chosenConnectionId)
+    }
+    setBranchPath(upTo)
+  }
+
   const beatIds = scene.nodes.filter((n) => n.type === 'beat').map((n) => n.id)
   const lastOnPath = walk.steps[walk.steps.length - 1]?.node
 
@@ -239,6 +250,7 @@ export function WriterView(props: {
                 onDuplicate={() => duplicateBeat(step.node.id)}
                 onMove={(dir) => moveBeat(step.node.id, dir)}
                 onEnterBranchAt={enterBranchAt}
+                onBackTo={backTo}
                 onShowInGraph={() => props.onShowInGraph(step.node.id)}
                 focusId={focusId}
                 setFocusId={setFocusId}
@@ -246,28 +258,30 @@ export function WriterView(props: {
             ))}
           </div>
 
-          {/* Unresolved branch point: pick a continuation */}
+          {/* Unresolved branch point: pick a continuation (manuscript style) */}
           {walk.pendingBranch && (
-            <div className="mt-4 rounded border border-zinc-800 bg-zinc-900/30 p-3">
-              <div className="mb-2 text-[10px] font-bold tracking-widest text-zinc-500 uppercase">
-                Branches — pick one to write
+            <div className="mt-5">
+              <div className="mb-2 text-[10px] font-bold tracking-[0.25em] text-zinc-500 uppercase">
+                Where does this lead?
               </div>
               <div className="space-y-1">
-                {walk.pendingBranch.options.map((conn) => (
-                  <button
-                    key={conn.id}
-                    className="block w-full cursor-pointer rounded px-2 py-1.5 text-left font-serif text-[15px] text-zinc-300 hover:bg-zinc-900 hover:text-amber-200"
-                    onClick={() => enterBranchAt(walk.pendingBranch!.node.id, conn.id)}
-                  >
-                    <span className="mr-2 text-zinc-600">○</span>
-                    {branchLabel(scene, conn)}
-                    {conn.checkResult && (
-                      <span className={`ml-2 text-xs ${conn.checkResult === 'success' ? 'text-emerald-500' : 'text-rose-400'}`}>
-                        ({conn.checkResult})
+                {walk.pendingBranch.options.map((conn) => {
+                  const hint = branchHint(scene, conn, (id) =>
+                    project.variables.find((v) => v.id === id)?.name,
+                  )
+                  return (
+                    <button
+                      key={conn.id}
+                      className="block w-full cursor-pointer rounded px-3 py-2 text-left hover:bg-zinc-900"
+                      onClick={() => enterBranchAt(walk.pendingBranch!.node.id, conn.id)}
+                    >
+                      <span className="font-serif text-[15px] text-zinc-200">
+                        {branchLabel(scene, conn)}
                       </span>
-                    )}
-                  </button>
-                ))}
+                      {hint && <span className="ml-3 text-xs text-zinc-600">{hint}</span>}
+                    </button>
+                  )
+                })}
               </div>
             </div>
           )}
@@ -321,6 +335,7 @@ function PathStep(props: {
   onDuplicate: () => void
   onMove: (dir: -1 | 1) => void
   onEnterBranchAt: (nodeId: string, connectionId: string) => void
+  onBackTo: (nodeId: string) => void
   onShowInGraph: () => void
   focusId: string | null
   setFocusId: (id: string | null) => void
@@ -330,12 +345,13 @@ function PathStep(props: {
 
   return (
     <div>
-      {/* Marker showing which branch we came in through, with sibling switching */}
+      {/* Branch entry header: which continuation we're inside, with siblings */}
       {step.viaBranch && step.via && (
         <BranchMarker
           scene={scene}
           step={step}
           onEnterSibling={(connId) => props.onEnterBranchAt(step.via!.sourceNodeId, connId)}
+          onBackToBranchPoint={() => props.onBackTo(step.via!.sourceNodeId)}
         />
       )}
       {node.type === 'beat' ? (
@@ -358,52 +374,61 @@ function PathStep(props: {
   )
 }
 
-/** Small "› entered branch X ▾" marker with sibling switching. */
+/**
+ * Branch entry header (spec v0.4 §12-13): entering a branch reads like opening
+ * a manuscript continuation — a quiet back-link to the branch point, the
+ * dramatic title, its technical hint, and a compact "other path" switcher.
+ */
 function BranchMarker(props: {
   scene: Scene
   step: WalkStep
   onEnterSibling: (connectionId: string) => void
+  onBackToBranchPoint: () => void
 }) {
   const { scene, step } = props
+  const project = useProject()
+  const via = step.via!
+  const source = scene.nodes.find((n) => n.id === via.sourceNodeId)
+  const sourceName =
+    source?.title ||
+    (source?.type === 'check'
+      ? `${project.variables.find((v) => v.id === source.check?.variableId)?.name ?? ''} check`.trim()
+      : (source?.type ?? 'branch point'))
   const siblings = scene.connections
-    .filter((c) => c.sourceNodeId === step.via!.sourceNodeId)
+    .filter((c) => c.sourceNodeId === via.sourceNodeId && c.id !== via.id)
     .sort((a, b) => a.priority - b.priority)
+  const hint = branchHint(scene, via, (id) => project.variables.find((v) => v.id === id)?.name)
+
   return (
-    <div className="my-2 flex items-center gap-2 pl-1">
-      <Popover
-        width="w-72"
-        trigger={() => (
-          <button className="cursor-pointer text-xs text-amber-300/90 hover:text-amber-200">
-            › {branchLabel(scene, step.via!)} ▾
-          </button>
-        )}
-      >
-        <div className="mb-1 text-[9px] font-bold tracking-widest text-zinc-500 uppercase">
-          Branches from this point
-        </div>
-        <div className="space-y-0.5">
-          {siblings.map((conn) => {
-            const current = conn.id === step.via!.id
-            return (
+    <div className="mt-7 mb-1">
+      <div className="flex items-baseline justify-between gap-3">
+        <button
+          className="cursor-pointer text-[11px] text-zinc-600 hover:text-zinc-300"
+          title="Back to this branch point"
+          onClick={props.onBackToBranchPoint}
+        >
+          ‹ {sourceName}
+        </button>
+        {siblings.length > 0 && (
+          <span className="truncate text-[11px] text-zinc-600">
+            Other path:{' '}
+            {siblings.map((conn, i) => (
               <button
                 key={conn.id}
-                className={`block w-full cursor-pointer rounded px-2 py-1 text-left text-sm ${
-                  current ? 'text-amber-300' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                }`}
-                onClick={() => {
-                  // Replace the branch pick at this point; deeper picks reset.
-                  if (!current) {
-                    // parent component computes path up to the branch node
-                    props.onEnterSibling(conn.id)
-                  }
-                }}
+                className="cursor-pointer text-zinc-500 hover:text-amber-300"
+                onClick={() => props.onEnterSibling(conn.id)}
               >
-                {current ? '●' : '○'} {branchLabel(scene, conn)}
+                {i > 0 && ' · '}
+                {branchLabel(scene, conn)}
               </button>
-            )
-          })}
-        </div>
-      </Popover>
+            ))}
+          </span>
+        )}
+      </div>
+      <div className="mt-1 text-[13px] font-semibold tracking-[0.25em] text-amber-200/90 uppercase">
+        {branchLabel(scene, via)}
+      </div>
+      {hint && <div className="text-[11px] text-zinc-600">{hint}</div>}
     </div>
   )
 }
@@ -436,9 +461,17 @@ function BeatBlock(props: {
     .filter((c) => c.sourceNodeId === node.id)
     .sort((a, b) => a.priority - b.priority)
   const hasChoice = node.content.some((i) => i.type === 'choice')
-  const voiceCount = new Set(
-    node.content.filter((i) => i.type === 'thought' && i.speakerId).map((i) => i.speakerId),
-  ).size
+  const project = useProject()
+  // Collapsed summary uses names, not counts, so the outline reads as drama:
+  // "6 lines · Stone, Doubt · 2 paths" (spec v0.4 §38).
+  const voiceNames = [
+    ...new Set(
+      node.content
+        .filter((i) => i.type === 'thought' && i.speakerId)
+        .map((i) => project.voices.find((v) => v.id === i.speakerId)?.name)
+        .filter((n): n is string => !!n),
+    ),
+  ]
   const conditionalCount = node.content.filter((i) => i.conditions.length > 0).length
   const branchCount = options.length > 1 ? options.length : 0
 
@@ -522,9 +555,9 @@ function BeatBlock(props: {
           onClick={props.onToggleCollapse}
         >
           {node.content.length} line{node.content.length === 1 ? '' : 's'}
-          {voiceCount > 0 && ` · ${voiceCount} voice${voiceCount === 1 ? '' : 's'}`}
+          {voiceNames.length > 0 && ` · ${voiceNames.slice(0, 3).join(', ')}`}
           {conditionalCount > 0 && ` · ${conditionalCount} conditional`}
-          {branchCount > 0 && ` · ${branchCount} branches`}
+          {branchCount > 0 && ` · ${branchCount} paths`}
         </button>
       ) : (
         <div className="space-y-1 px-6 pt-2 pb-1">
@@ -957,6 +990,8 @@ function StructuralBlock(props: {
           {outs.map((c) => {
             const target = scene.nodes.find((n) => n.id === c.targetNodeId)
             const current = c.id === props.chosenConnectionId
+            // Dramatic name first; the ✓/✕ carries the technical meaning.
+            const label = c.label || target?.title || c.checkResult || target?.type
             return (
               <button
                 key={c.id}
@@ -972,7 +1007,7 @@ function StructuralBlock(props: {
                 <span className={c.checkResult === 'failure' ? 'text-rose-500' : 'text-emerald-500'}>
                   {c.checkResult === 'failure' ? '✕' : '✓'}
                 </span>{' '}
-                {target?.title || target?.type}
+                {label}
               </button>
             )
           })}

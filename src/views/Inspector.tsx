@@ -15,18 +15,32 @@ import { ScenePanel } from './ScenePanel'
  * writer selected — a line's voice or character context, a node's
  * configuration, a connection, or the scene. One panel, selection-aware.
  */
-export function Inspector(props: { scene: Scene; onDeleteNode: (nodeId: string) => void }) {
+export function Inspector(props: {
+  scene: Scene
+  onDeleteNode: (nodeId: string) => void
+  onShowInGraph?: (nodeId: string) => void
+}) {
   const { scene } = props
   const selectedNodeId = useProjectStore((s) => s.selectedNodeId)
   const selectedContentId = useProjectStore((s) => s.selectedContentId)
   const selectedConnectionId = useProjectStore((s) => s.selectedConnectionId)
+  const inspectorEvidenceId = useProjectStore((s) => s.inspectorEvidenceId)
 
   const node = scene.nodes.find((n) => n.id === selectedNodeId) ?? null
   const item = node?.content.find((i) => i.id === selectedContentId) ?? null
   const connection = scene.connections.find((c) => c.id === selectedConnectionId) ?? null
 
+  if (inspectorEvidenceId) return <EvidenceInspector evidenceId={inspectorEvidenceId} />
   if (node && item) return <LineInspector scene={scene} node={node} item={item} />
-  if (node) return <NodeEditor scene={scene} node={node} onDelete={() => props.onDeleteNode(node.id)} />
+  if (node)
+    return (
+      <NodeEditor
+        scene={scene}
+        node={node}
+        onDelete={() => props.onDeleteNode(node.id)}
+        onShowInGraph={props.onShowInGraph}
+      />
+    )
   if (connection) return <ConnectionEditor scene={scene} connection={connection} />
   return <ScenePanel scene={scene} />
 }
@@ -84,6 +98,141 @@ function LineInspector(props: { scene: Scene; node: NarrativeNode; item: BeatCon
       <Disclosure title="Notes" open={false}>
         <TextArea rows={3} value={item.notes} onChange={(v) => patchItem((i) => (i.notes = v))} />
       </Disclosure>
+
+      <EvidenceChips conditions={item.conditions} effects={item.effects} />
+    </div>
+  )
+}
+
+/** Quick links to evidence this line touches — clicking opens the Evidence
+ *  Inspector in place (spec v0.4 §35). */
+function EvidenceChips(props: {
+  conditions: BeatContentItem['conditions']
+  effects: BeatContentItem['effects']
+}) {
+  const project = useProject()
+  const openEvidence = useProjectStore((s) => s.openEvidence)
+  const ids = new Set<string>()
+  for (const c of props.conditions) {
+    if (c.kind === 'evidence' || c.kind === 'characterSeenEvidence') ids.add(c.evidenceId)
+  }
+  for (const e of props.effects) {
+    if (e.type === 'discoverEvidence' || e.type === 'characterSeesEvidence') ids.add(e.evidenceId)
+  }
+  if (ids.size === 0) return null
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {[...ids].map((id) => {
+        const ev = project.evidence.find((x) => x.id === id)
+        if (!ev) return null
+        return (
+          <button
+            key={id}
+            className="tag-chip cursor-pointer hover:border-zinc-600 hover:text-zinc-200"
+            onClick={() => openEvidence(id)}
+          >
+            Evidence: {ev.title} →
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Evidence inspector: what it is, and WHO currently knows of it
+// ---------------------------------------------------------------------------
+
+function EvidenceInspector(props: { evidenceId: string }) {
+  const project = useProject()
+  const openEvidence = useProjectStore((s) => s.openEvidence)
+  const setView = useProjectStore((s) => s.setView)
+  const evidence = project.evidence.find((e) => e.id === props.evidenceId)
+  if (!evidence) return null
+
+  // Authoring-time "who knows": linked knowledge entries + sees-evidence
+  // effects anywhere in the story.
+  const whoKnows = project.characters.map((c) => {
+    const viaKnowledge = c.knowledge.some(
+      (k) => k.evidenceIds.includes(evidence.id) && k.initiallyKnown,
+    )
+    let viaEffect = false
+    for (const s of project.scenes) {
+      const effects = [
+        ...s.nodes.flatMap((n) => [...n.effects, ...n.content.flatMap((i) => i.effects)]),
+        ...s.connections.flatMap((conn) => conn.effects),
+      ]
+      if (
+        effects.some(
+          (e) => e.type === 'characterSeesEvidence' && e.characterId === c.id && e.evidenceId === evidence.id,
+        ) ||
+        effects.some(
+          (e) =>
+            e.type === 'grantKnowledge' &&
+            e.characterId === c.id &&
+            c.knowledge.some((k) => k.id === e.knowledgeId && k.evidenceIds.includes(evidence.id)),
+        )
+      )
+        viaEffect = true
+    }
+    return { character: c, knows: viaKnowledge, canLearn: viaEffect }
+  })
+
+  const discoveryScene = project.scenes.find((s) => s.id === evidence.discoverySceneId)
+
+  return (
+    <div className="space-y-4 p-4">
+      <div className="flex items-center justify-between">
+        <button className="cursor-pointer text-[11px] text-zinc-600 hover:text-zinc-300" onClick={() => openEvidence(null)}>
+          ‹ back
+        </button>
+        <button className="cursor-pointer text-[10px] text-zinc-600 hover:text-zinc-300" onClick={() => setView('evidence')}>
+          open in Evidence →
+        </button>
+      </div>
+      <div>
+        <span className="section-title">Evidence</span>
+        <h3 className="mt-1 font-serif text-lg text-zinc-100">{evidence.title}</h3>
+        <span className="text-xs text-zinc-500 capitalize">{evidence.status}</span>
+      </div>
+      {evidence.description && (
+        <p className="font-serif text-sm text-zinc-300">{evidence.description}</p>
+      )}
+      {discoveryScene && (
+        <p className="text-xs text-zinc-500">
+          Discovered at: <span className="text-zinc-300">{discoveryScene.title}</span>
+        </p>
+      )}
+      {evidence.interpretations.length > 0 && (
+        <Disclosure title="Interpretations" open>
+          <div className="space-y-2">
+            {evidence.interpretations.map((i) => (
+              <div key={i.id}>
+                <div className="text-[10px] font-bold tracking-widest text-zinc-600 uppercase">
+                  {i.title || i.perspectiveType}
+                </div>
+                <p className="font-serif text-xs text-zinc-300">{i.text}</p>
+              </div>
+            ))}
+          </div>
+        </Disclosure>
+      )}
+      <div>
+        <span className="section-title">Who knows of it</span>
+        <div className="mt-1.5 space-y-1">
+          {whoKnows.map(({ character, knows, canLearn }) => (
+            <div key={character.id} className="flex items-baseline justify-between text-xs">
+              <span className="text-zinc-300">{character.name}</span>
+              <span className={knows ? 'text-emerald-500' : canLearn ? 'text-amber-500' : 'text-zinc-600'}>
+                {knows ? '✓ knows' : canLearn ? '◐ can learn' : '✕ unaware'}
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-1 text-[10px] text-zinc-700">
+          Authoring view — actual play state depends on the path taken.
+        </p>
+      </div>
     </div>
   )
 }
@@ -113,6 +262,7 @@ function VoiceBible(props: { voiceId: string }) {
   const setView = useProjectStore((s) => s.setView)
   const voice = getVoice(project, props.voiceId)
   if (!voice) return null
+  const variable = project.variables.find((v) => v.id === voice.associatedVariableId)
   const rows: [string, string][] = [
     ['Function', voice.voiceFunction],
     ['Personality', voice.personality],
@@ -125,12 +275,19 @@ function VoiceBible(props: { voiceId: string }) {
         <span className="text-xs font-bold tracking-widest text-violet-400 uppercase">
           {voice.name}
         </span>
-        <button
-          className="cursor-pointer text-[10px] text-zinc-600 hover:text-zinc-300"
-          onClick={() => setView('voices')}
-        >
-          open →
-        </button>
+        <span className="flex items-baseline gap-2">
+          {variable && (
+            <span className="text-[10px] text-zinc-500" title="Authoring default, not play state">
+              default {String(variable.initial)}
+            </span>
+          )}
+          <button
+            className="cursor-pointer text-[10px] text-zinc-600 hover:text-zinc-300"
+            onClick={() => setView('voices')}
+          >
+            all {voice.name} lines →
+          </button>
+        </span>
       </div>
       {rows
         .filter(([, v]) => v)

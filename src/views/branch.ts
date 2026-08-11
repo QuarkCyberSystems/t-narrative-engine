@@ -93,13 +93,27 @@ export function walkScene(scene: Scene, path: string[]): Walk {
   }
 }
 
-/** Human label for a branch connection (choice label, check result, or the
- *  target's title). */
+/** Dramatic label for a branch connection: the writer's label first, then a
+ *  technical fallback (Success/Failure), then the target's title. */
 export function branchLabel(scene: Scene, connection: Connection): string {
   if (connection.label) return connection.label
   if (connection.checkResult) return connection.checkResult === 'success' ? 'Success' : 'Failure'
   const target = scene.nodes.find((n) => n.id === connection.targetNodeId)
   return target?.title || target?.type || 'untitled path'
+}
+
+/** Secondary technical hint for a branch ("Chronology succeeds"), shown small
+ *  under the dramatic label. Empty when there is nothing technical to say. */
+export function branchHint(
+  scene: Scene,
+  connection: Connection,
+  variableName?: (id: string | null) => string | undefined,
+): string {
+  if (!connection.checkResult) return ''
+  const source = scene.nodes.find((n) => n.id === connection.sourceNodeId)
+  const name =
+    (source?.check?.variableId && variableName?.(source.check.variableId)) || 'The check'
+  return `${name} ${connection.checkResult === 'success' ? 'succeeds' : 'fails'}`
 }
 
 /** Compute a branch path whose walk reaches `targetNodeId` (used by

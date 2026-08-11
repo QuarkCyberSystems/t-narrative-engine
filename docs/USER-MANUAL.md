@@ -118,6 +118,17 @@ Select a scene and its beats appear vertically, like a script. Inside a beat:
 - Beat headers collapse (▸), rename inline, and offer move/duplicate/delete on hover.
   Collapsed beats show just "4 lines · 2 voices · 1 conditional".
 
+### Naming branches — dramatic titles, not "success/failure"
+
+A check's outcomes are technically *success* and *failure*, but you never have to think
+in those terms. Select the check and give each branch a **narrative title** in the
+Inspector: *success* becomes "The Date Doesn't Fit", *failure* becomes "The Plaque
+Holds". Those titles then appear everywhere — the branch chooser, breadcrumbs, the
+graph, search — with the technical meaning kept as small secondary text ("Chronology
+succeeds"). Titles are writer-only metadata: they never render in Play mode, and
+renaming never changes how the check behaves. Validation gently suggests titles for
+unnamed branches that lead to real beats.
+
 ### Branch Focus — writing one path at a time
 
 When your story branches, Writer View doesn't dump every continuation into one long
@@ -125,12 +136,13 @@ column. It follows the scene until it reaches a **branch point** (a choice's opt
 check's success/failure), then asks you to pick one. Only that path renders; siblings
 stay intact and one click away.
 
-- **Breadcrumbs** at the top show where you are: `Trimurti Chamber › Examine the
-  damaged face › Success`. Click any crumb to climb back to that level.
-- The small amber **› branch marker** above a section shows which branch you entered —
-  click it to switch to a sibling branch instantly.
-- **↩ branch point** returns to the nearest split. Nested choices work naturally: each
-  pick adds a crumb.
+- **Breadcrumbs** at the top read as a manuscript path: `Trimurti Chamber › Examine the
+  damaged face › The Date Doesn't Fit`. Click any crumb to climb back to that level.
+- Entering a branch shows a quiet **branch header**: its dramatic title, the technical
+  hint underneath, a `‹ back` link to the branch point by name, and **Other path:** —
+  the sibling branches, one click away.
+- **↩ branch point** in the top bar returns to the nearest split. Nested choices work
+  naturally: each pick adds a crumb.
 - On a choice's options, **write →** jumps straight into that option's continuation.
 - A footer note counts nodes on other branches, so nothing is ever "lost".
 

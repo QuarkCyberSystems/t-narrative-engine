@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createBeatContent, createConnection, createNode, createScene } from '../engine/factories'
-import { branchLabel, pathToNode, walkScene } from './branch'
+import { branchHint, branchLabel, pathToNode, walkScene } from './branch'
 
 /** Acceptance §51: a beat with three option branches; focus shows one path. */
 function branchFixture() {
@@ -111,5 +111,23 @@ describe('branch focus walk', () => {
     const success = createConnection(scene.id, check.id, win.id)
     success.checkResult = 'success'
     expect(branchLabel(scene, success)).toBe('Success')
+  })
+
+  // v0.4 §52: writer labels are primary; technical type stays intact.
+  it('a writer label on a check branch overrides the technical name without changing semantics', () => {
+    const { scene } = branchFixture()
+    const check = createNode(scene.id, 'check')
+    check.check = { variableId: 'var-chronology', difficulty: 5 }
+    const win = createNode(scene.id, 'beat')
+    scene.nodes.push(check, win)
+    const success = createConnection(scene.id, check.id, win.id)
+    success.checkResult = 'success'
+    scene.connections.push(success)
+
+    expect(branchLabel(scene, success)).toBe('Success')
+    success.label = "The Date Doesn't Fit"
+    expect(branchLabel(scene, success)).toBe("The Date Doesn't Fit")
+    expect(success.checkResult).toBe('success') // semantics untouched
+    expect(branchHint(scene, success, () => 'Chronology')).toBe('Chronology succeeds')
   })
 })

@@ -18,7 +18,12 @@ const NODE_TYPE_OPTIONS: { value: NodeType; label: string }[] = [
   { value: 'jump', label: 'Jump' },
 ]
 
-export function NodeEditor(props: { scene: Scene; node: NarrativeNode; onDelete: () => void }) {
+export function NodeEditor(props: {
+  scene: Scene
+  node: NarrativeNode
+  onDelete: () => void
+  onShowInGraph?: (nodeId: string) => void
+}) {
   const { scene, node } = props
   const project = useProject()
   const update = useProjectStore((s) => s.update)
@@ -77,6 +82,15 @@ export function NodeEditor(props: { scene: Scene; node: NarrativeNode; onDelete:
             <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] tracking-wider text-zinc-400">
               ENTRY
             </span>
+          )}
+          {props.onShowInGraph && (
+            <button
+              className="btn btn-ghost px-2 py-0.5 text-xs text-zinc-500"
+              title="Show in Graph"
+              onClick={() => props.onShowInGraph!(node.id)}
+            >
+              ⌗ Graph
+            </button>
           )}
           <button className="btn btn-ghost btn-danger px-2 py-0.5 text-xs" onClick={props.onDelete}>
             Delete
@@ -140,9 +154,21 @@ export function NodeEditor(props: { scene: Scene; node: NarrativeNode; onDelete:
 
       {node.type === 'beat' && (
         <p className="rounded border border-zinc-800 bg-zinc-900/40 p-2.5 text-xs text-zinc-500">
-          This beat contains {node.content.length} line{node.content.length === 1 ? '' : 's'}. Write
-          and edit its lines in <span className="text-zinc-300">Writer</span> view — this panel
-          edits the beat's own conditions, effects and metadata.
+          {node.content.length} line{node.content.length === 1 ? '' : 's'}
+          {(() => {
+            const voices = [
+              ...new Set(
+                node.content
+                  .filter((i) => i.type === 'thought' && i.speakerId)
+                  .map((i) => project.voices.find((v) => v.id === i.speakerId)?.name)
+                  .filter(Boolean),
+              ),
+            ]
+            const choices = node.content.filter((i) => i.type === 'choice').length
+            return `${voices.length ? ` · ${voices.join(', ')}` : ''}${choices ? ` · ${choices} choice` : ''}`
+          })()}
+          . Write and edit the lines in <span className="text-zinc-300">Writer</span> view — this
+          panel edits the beat's own conditions, effects and metadata.
         </p>
       )}
 
@@ -180,8 +206,47 @@ export function NodeEditor(props: { scene: Scene; node: NarrativeNode; onDelete:
           </Field>
           <p className="text-xs text-zinc-500">
             Deterministic while writing: passes when the variable ≥ difficulty. Dice mode can be
-            enabled in Play. Mark outgoing connections as success / failure.
+            enabled in Play.
           </p>
+
+          {/* Narrative branch titles (v0.4): the writer names what each
+              outcome MEANS; success/failure stays the technical type. */}
+          {outgoing
+            .filter((c) => c.checkResult)
+            .map((conn) => {
+              const target = scene.nodes.find((n) => n.id === conn.targetNodeId)
+              return (
+                <div key={conn.id} className="rounded border border-zinc-800/70 p-2">
+                  <div className="mb-1 flex items-baseline justify-between">
+                    <span
+                      className={`text-[10px] font-bold tracking-widest uppercase ${
+                        conn.checkResult === 'success' ? 'text-emerald-600' : 'text-rose-500'
+                      }`}
+                    >
+                      {conn.checkResult} branch
+                    </span>
+                    <button
+                      className="cursor-pointer text-[10px] text-zinc-600 hover:text-zinc-300"
+                      onClick={() => selectConnection(conn.id)}
+                    >
+                      leads to {target?.title || target?.type || '?'} →
+                    </button>
+                  </div>
+                  <TextInput
+                    value={conn.label}
+                    placeholder="Add narrative title — e.g. “The Date Doesn't Fit”"
+                    onChange={(v) =>
+                      update([`scene:${scene.id}`], (draft) => {
+                        const c = draft.scenes
+                          .find((x) => x.id === scene.id)
+                          ?.connections.find((x) => x.id === conn.id)
+                        if (c) c.label = v
+                      })
+                    }
+                  />
+                </div>
+              )
+            })}
           {!outgoing.some((c) => c.checkResult === 'failure') && (
             <p className="text-xs text-amber-500">⚠ This check has no failure outcome.</p>
           )}

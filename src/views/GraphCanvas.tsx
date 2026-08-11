@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import {
   Background,
   Controls,
@@ -6,6 +6,7 @@ import {
   MiniMap,
   Position,
   ReactFlow,
+  useReactFlow,
   type Edge,
   type Node,
   type NodeProps,
@@ -146,6 +147,15 @@ export function GraphCanvas(props: {
   const selectConnection = useProjectStore((s) => s.selectConnection)
   const selectedNodeId = useProjectStore((s) => s.selectedNodeId)
   const selectedConnectionId = useProjectStore((s) => s.selectedConnectionId)
+  const { setCenter, getViewport } = useReactFlow()
+
+  // "Show in Graph": center the selected node, preserving the current zoom.
+  useEffect(() => {
+    const node = scene.nodes.find((n) => n.id === selectedNodeId)
+    if (!node) return
+    setCenter(node.x + 112, node.y + 50, { zoom: getViewport().zoom, duration: 300 })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedNodeId])
 
   const nodes: Node<FlowData>[] = useMemo(
     () =>

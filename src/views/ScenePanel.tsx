@@ -35,58 +35,59 @@ export function ScenePanel(props: { scene: Scene }) {
     .filter((a): a is NonNullable<typeof a> => !!a)
 
   return (
-    <div className="space-y-5 p-4">
-      <span className="section-title">Scene</span>
-
-      <Field label="Title">
-        <TextInput
+    <div className="space-y-3 p-4">
+      <div>
+        <span className="section-title">Scene</span>
+        <input
+          className="mt-1 w-full border-none bg-transparent font-serif text-lg text-zinc-100 placeholder:text-zinc-700 focus:outline-none"
           value={scene.title}
-          onChange={(v) =>
+          placeholder="Scene title…"
+          onChange={(e) =>
             patch((s) => {
-              s.title = v
-              s.slug = slugify(v)
+              s.title = e.target.value
+              s.slug = slugify(e.target.value)
             })
           }
         />
-      </Field>
+        {scene.location && <span className="text-xs text-zinc-600">{scene.location}</span>}
+      </div>
 
-      <Field label="Location">
-        <TextInput
-          value={scene.location}
-          onChange={(v) => patch((s) => (s.location = v))}
-          placeholder="Elephanta — Cave 1"
-        />
-      </Field>
+      <Disclosure title="Context">
+        <div className="space-y-4 pt-1">
+          <Field label="Location">
+            <TextInput
+              value={scene.location}
+              onChange={(v) => patch((s) => (s.location = v))}
+              placeholder="Elephanta — Cave 1"
+            />
+          </Field>
+          <Field label="Situation">
+            <TextArea rows={3} value={scene.situation} onChange={(v) => patch((s) => (s.situation = v))} />
+          </Field>
+          <Field label="Summary">
+            <TextArea rows={2} value={scene.summary} onChange={(v) => patch((s) => (s.summary = v))} />
+          </Field>
+          <Field label="Player objective">
+            <TextArea
+              rows={2}
+              value={scene.playerObjective}
+              onChange={(v) => patch((s) => (s.playerObjective = v))}
+            />
+          </Field>
+        </div>
+      </Disclosure>
 
-      <Field
-        label="Dramatic question"
-        hint="The central question creating tension. Stays visible while writing."
-      >
+      <Disclosure title="Dramatic question" open={Boolean(scene.dramaticQuestion)}>
         <TextArea
           rows={2}
           value={scene.dramaticQuestion}
           onChange={(v) => patch((s) => (s.dramaticQuestion = v))}
           placeholder="Was the damage really caused when Ved was told it was?"
         />
-      </Field>
+        <p className="mt-1 text-[10px] text-zinc-700">Also shown under the scene title while writing.</p>
+      </Disclosure>
 
-      <Field label="Situation">
-        <TextArea rows={3} value={scene.situation} onChange={(v) => patch((s) => (s.situation = v))} />
-      </Field>
-
-      <Field label="Summary">
-        <TextArea rows={2} value={scene.summary} onChange={(v) => patch((s) => (s.summary = v))} />
-      </Field>
-
-      <Field label="Player objective">
-        <TextArea
-          rows={2}
-          value={scene.playerObjective}
-          onChange={(v) => patch((s) => (s.playerObjective = v))}
-        />
-      </Field>
-
-      <Disclosure title="Secrets (writer-only)" open={Boolean(scene.sceneSecret || scene.hiddenTruth)}>
+      <Disclosure title="Secrets (writer-only)">
         <div className="space-y-4 pt-1">
           <Field
             label="Scene secret"
@@ -112,8 +113,8 @@ export function ScenePanel(props: { scene: Scene }) {
         />
       </Disclosure>
 
-      {/* References: categorized research images */}
-      <Disclosure title="References" open={scene.imageIds.length > 0}>
+      {/* References stay easy to reach — they actively support writing */}
+      <Disclosure title="References" open>
         <p className="mb-2 text-xs text-zinc-600">
           Research material visible while writing. Scene mood images also show in Play mode.
         </p>
@@ -183,29 +184,30 @@ export function ScenePanel(props: { scene: Scene }) {
         )}
       </Disclosure>
 
-      <Field label="Entry node" hint="Where the scene starts when played.">
-        <Select
-          value={scene.entryNodeId ?? ''}
-          onChange={(v) => patch((s) => (s.entryNodeId = v || null))}
-          options={scene.nodes.map((n) => ({
-            value: n.id,
-            label: n.title || `${n.type}: ${n.body.slice(0, 30)}`,
-          }))}
-          placeholder="select node…"
-        />
-      </Field>
-
-      <Field label="Tags">
-        <TagEditor tags={scene.tags} onChange={(tags) => patch((s) => (s.tags = tags))} />
-      </Field>
-
-      <Field label="Writer notes">
-        <TextArea rows={3} value={scene.notes} onChange={(v) => patch((s) => (s.notes = v))} />
-      </Field>
-
-      <p className="text-xs text-zinc-700">
-        Slug: {scene.slug} · Updated {new Date(scene.updatedAt).toLocaleString()}
-      </p>
+      <Disclosure title="Notes & setup">
+        <div className="space-y-4 pt-1">
+          <Field label="Entry node" hint="Where the scene starts when played.">
+            <Select
+              value={scene.entryNodeId ?? ''}
+              onChange={(v) => patch((s) => (s.entryNodeId = v || null))}
+              options={scene.nodes.map((n) => ({
+                value: n.id,
+                label: n.title || `${n.type}: ${n.body.slice(0, 30)}`,
+              }))}
+              placeholder="select node…"
+            />
+          </Field>
+          <Field label="Tags">
+            <TagEditor tags={scene.tags} onChange={(tags) => patch((s) => (s.tags = tags))} />
+          </Field>
+          <Field label="Writer notes">
+            <TextArea rows={3} value={scene.notes} onChange={(v) => patch((s) => (s.notes = v))} />
+          </Field>
+          <p className="text-xs text-zinc-700">
+            Slug: {scene.slug} · Updated {new Date(scene.updatedAt).toLocaleString()}
+          </p>
+        </div>
+      </Disclosure>
     </div>
   )
 }

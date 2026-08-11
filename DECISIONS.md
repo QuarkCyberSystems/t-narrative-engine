@@ -127,6 +127,27 @@ the spec allows.
 Writer View's block controls are already hover-only; a dedicated EDIT/READ toggle was
 optional and is architecturally trivial to add later (hide chips + insertion rows).
 
+## v0.4 — Narrative language over engine language
+
+### 20. Writer branch labels reuse Connection.label
+
+Check branches never showed their `label` anywhere player-facing, so the existing
+field became the narrative title (edited in the Check Inspector); `checkResult` stays
+the technical type. No new field, no migration, no runtime impact — `branchLabel()`
+falls back to Success/Failure when unnamed, which is exactly v0.3 behavior.
+
+### 21. Choice options keep one text
+
+The spec allows a separate "narrative branch title" per choice option; skipped — the
+option text is already the dramatic label, and two names for one option invites drift.
+Revisit only if real writing surfaces the need.
+
+### 22. Graph→Writer path resolution stays deterministic
+
+`pathToNode` uses BFS (shortest path). The spec's multi-path chooser (§43) was skipped:
+ambiguity is rare at authoring scale, and the sibling switcher makes correcting the
+path a one-click operation.
+
 ## Deferred (deliberately)
 
 Undo/redo (spec marks optional), nested condition groups, per-entity file locking,

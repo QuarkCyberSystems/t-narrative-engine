@@ -68,6 +68,38 @@ Uploads land in `story/assets/`; `assets.json` maps stable asset ids to filename
 Scenes, nodes, characters and evidence reference asset ids (never filenames), same as
 every other cross-reference in the project.
 
+## v0.2 — Writer-first authoring
+
+### 11. Beats are nodes, not a parallel structure
+
+A beat is `NodeType 'beat'` with `content: BeatContentItem[]` — it reuses the entire
+existing graph/connection/traversal machinery instead of introducing a second tree.
+Writer View and Graph View are two renderers over the same `Scene.nodes`; there is no
+`writerViewData` to synchronize.
+
+### 12. Choice options are connections; connections gained effects
+
+A beat ending in a choice line waits on its outgoing connections as options. Option
+costs ("Sam Trust -1") live as `effects[]` on the connection, applied when followed —
+uniformly for choices, checks and auto-advance.
+
+### 13. Migration reuses the chain head's id
+
+Collapsing a v1 content chain into a beat keeps the head node's id for the beat (and
+each line keeps its old node id), so entry pointers and incoming connections survive
+untouched and the migration is deterministic across repeated loads.
+
+### 14. Inline checks deferred
+
+The spec sketches `InlineCheckContent`; v0.2 keeps checks structural (spec §6 lists
+them as structural anyway). Revisit if beats prove too coarse for passive checks.
+
+### 15. Epistemic state is data, not prose
+
+Five distinct lists per scene (observed / claims / beliefs / player knowledge / world
+truth) rather than free-form notes — the point is preventing category collapse, and
+structure is what enforces it. Stripped from runtime export along with sceneSecret.
+
 ## Deferred (deliberately)
 
 Undo/redo (spec marks optional), nested condition groups, per-entity file locking,

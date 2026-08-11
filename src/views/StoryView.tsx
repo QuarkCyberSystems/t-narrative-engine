@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ReactFlowProvider } from '@xyflow/react'
 import type { NodeType } from '../engine/types'
-import { createNode, createScene } from '../engine/factories'
+import { createBeatContent, createNode, createScene } from '../engine/factories'
 import { findReferences } from '../engine/references'
 import { useProject, useProjectStore } from '../store/projectStore'
 import { ConfirmDelete } from '../components/ui'
@@ -9,17 +9,11 @@ import { GraphCanvas, NODE_COLORS } from './GraphCanvas'
 import { NodeEditor } from './NodeEditor'
 import { ConnectionEditor } from './ConnectionEditor'
 import { ScenePanel } from './ScenePanel'
-import { WriteMode } from './WriteMode'
+import { WriterView } from './WriterView'
 
-const NODE_TYPES: NodeType[] = [
-  'description',
-  'dialogue',
-  'thought',
-  'choice',
-  'check',
-  'outcome',
-  'jump',
-]
+/** Structural node types offered in the graph toolbar. Content (dialogue,
+ *  thought, description) lives inside beats and is written in Writer view. */
+const NODE_TYPES: NodeType[] = ['beat', 'check', 'choice', 'outcome', 'jump']
 
 export function StoryView() {
   const project = useProject()
@@ -32,7 +26,7 @@ export function StoryView() {
   const selectNode = useProjectStore((s) => s.selectNode)
   const setView = useProjectStore((s) => s.setView)
 
-  const [mode, setMode] = useState<'graph' | 'write'>('graph')
+  const [mode, setMode] = useState<'writer' | 'graph'>('writer')
   const [confirm, setConfirm] = useState<{
     title: string
     message: string
@@ -55,6 +49,7 @@ export function StoryView() {
     // Place new nodes below the current lowest node so they don't stack.
     const maxY = scene.nodes.reduce((m, n) => Math.max(m, n.y), -160)
     const node = createNode(scene.id, type, 0, maxY + 160)
+    if (type === 'beat') node.content = [createBeatContent('description')]
     update([`scene:${scene.id}`], (draft) => {
       const s = draft.scenes.find((x) => x.id === scene.id)
       if (!s) return
@@ -171,11 +166,11 @@ export function StoryView() {
           <>
             <div className="flex flex-wrap items-center gap-2 border-b border-zinc-900 px-3 py-1.5">
               <div className="flex overflow-hidden rounded border border-zinc-800">
-                {(['graph', 'write'] as const).map((m) => (
+                {(['writer', 'graph'] as const).map((m) => (
                   <button
                     key={m}
                     onClick={() => setMode(m)}
-                    className={`cursor-pointer px-3 py-1 text-xs capitalize ${
+                    className={`cursor-pointer px-3 py-1 text-xs uppercase ${
                       mode === m ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
                     }`}
                   >
@@ -183,18 +178,22 @@ export function StoryView() {
                   </button>
                 ))}
               </div>
-              <div className="mx-2 h-4 w-px bg-zinc-800" />
-              {NODE_TYPES.map((t) => (
-                <button
-                  key={t}
-                  className="btn btn-ghost px-2 py-1 text-xs"
-                  style={{ color: NODE_COLORS[t] }}
-                  onClick={() => addNode(t)}
-                  title={`Add ${t} node`}
-                >
-                  + {t}
-                </button>
-              ))}
+              {mode === 'graph' && (
+                <>
+                  <div className="mx-2 h-4 w-px bg-zinc-800" />
+                  {NODE_TYPES.map((t) => (
+                    <button
+                      key={t}
+                      className="btn btn-ghost px-2 py-1 text-xs"
+                      style={{ color: NODE_COLORS[t] }}
+                      onClick={() => addNode(t)}
+                      title={`Add ${t} node`}
+                    >
+                      + {t}
+                    </button>
+                  ))}
+                </>
+              )}
               <div className="flex-1" />
               <button
                 className="btn btn-ghost text-xs text-zinc-400"
@@ -212,7 +211,7 @@ export function StoryView() {
                   <GraphCanvas scene={scene} />
                 </ReactFlowProvider>
               ) : (
-                <WriteMode scene={scene} />
+                <WriterView scene={scene} onDeleteNode={requestDeleteNode} />
               )}
             </div>
           </>

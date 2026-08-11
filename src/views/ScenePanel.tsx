@@ -1,12 +1,25 @@
-import type { Scene } from '../engine/types'
+import type { ReferenceCategory, Scene } from '../engine/types'
 import { slugify } from '../engine/factories'
-import { useProjectStore } from '../store/projectStore'
+import { useProject, useProjectStore } from '../store/projectStore'
 import { ImageStrip } from '../components/ImageStrip'
+import { EpistemicEditor } from '../components/EpistemicEditor'
 import { Field, Select, TagEditor, TextArea, TextInput } from '../components/ui'
+
+const REFERENCE_CATEGORIES: { value: ReferenceCategory; label: string }[] = [
+  { value: 'mood', label: 'Mood' },
+  { value: 'location', label: 'Location' },
+  { value: 'object', label: 'Object' },
+  { value: 'character', label: 'Character' },
+  { value: 'document', label: 'Document' },
+  { value: 'inscription', label: 'Inscription' },
+  { value: 'architecture', label: 'Architecture' },
+  { value: 'other', label: 'Other' },
+]
 
 /** Right-panel editor for the scene itself (shown when nothing is selected). */
 export function ScenePanel(props: { scene: Scene }) {
   const { scene } = props
+  const project = useProject()
   const update = useProjectStore((s) => s.update)
 
   function patch(recipe: (s: Scene) => void) {
@@ -15,6 +28,10 @@ export function ScenePanel(props: { scene: Scene }) {
       if (s) recipe(s)
     })
   }
+
+  const referencedAssets = scene.imageIds
+    .map((id) => project.assets.find((a) => a.id === id))
+    .filter((a): a is NonNullable<typeof a> => !!a)
 
   return (
     <div className="space-y-5 p-4">
@@ -40,11 +57,15 @@ export function ScenePanel(props: { scene: Scene }) {
         />
       </Field>
 
-      <Field label="Mood images" hint="Shown when the scene opens in Play mode.">
-        <ImageStrip
-          large
-          imageIds={scene.imageIds}
-          onChange={(ids) => patch((s) => (s.imageIds = ids))}
+      <Field
+        label="Dramatic question"
+        hint="The central question creating tension. Stays visible while writing."
+      >
+        <TextArea
+          rows={2}
+          value={scene.dramaticQuestion}
+          onChange={(v) => patch((s) => (s.dramaticQuestion = v))}
+          placeholder="Was the damage really caused when Ved was told it was?"
         />
       </Field>
 
@@ -64,9 +85,101 @@ export function ScenePanel(props: { scene: Scene }) {
         />
       </Field>
 
+      <Field
+        label="Scene secret"
+        hint="Present in the scene; the player may or may not find it. Writer-only."
+      >
+        <TextArea rows={2} value={scene.sceneSecret} onChange={(v) => patch((s) => (s.sceneSecret = v))} />
+      </Field>
+
       <Field label="Hidden truth" hint="What is actually going on. Never shown to the player.">
         <TextArea rows={2} value={scene.hiddenTruth} onChange={(v) => patch((s) => (s.hiddenTruth = v))} />
       </Field>
+
+      {/* Epistemic state: observation ≠ claim ≠ belief ≠ truth */}
+      <div className="rounded border border-zinc-900 p-3">
+        <span className="section-title">Epistemic state</span>
+        <p className="mt-1 mb-3 text-[11px] text-zinc-600">
+          Keep what was observed, what is claimed, what characters believe and what is true
+          separate. Never shown to the player.
+        </p>
+        <EpistemicEditor
+          scene={scene}
+          onChange={(recipe) => patch((s) => recipe(s.epistemic))}
+        />
+      </div>
+
+      {/* References: categorized research images */}
+      <div>
+        <label className="label">References</label>
+        <p className="mb-2 text-xs text-zinc-600">
+          Research material visible while writing. Scene mood images also show in Play mode.
+        </p>
+        <ImageStrip
+          large
+          imageIds={scene.imageIds}
+          onChange={(ids) => patch((s) => (s.imageIds = ids))}
+        />
+        {referencedAssets.length > 0 && (
+          <div className="mt-2 space-y-2">
+            {referencedAssets.map((asset) => (
+              <div key={asset.id} className="space-y-1 rounded border border-zinc-900 p-2">
+                <div className="flex items-center gap-1.5">
+                  <input
+                    className="flex-1 border-none bg-transparent text-xs text-zinc-300 focus:outline-none"
+                    value={asset.title}
+                    placeholder="Title…"
+                    onChange={(e) =>
+                      update(['assets'], (draft) => {
+                        const a = draft.assets.find((x) => x.id === asset.id)
+                        if (a) a.title = e.target.value
+                      })
+                    }
+                  />
+                  <select
+                    className="input w-28 px-1.5 py-0.5 text-[11px]"
+                    value={asset.category}
+                    onChange={(e) =>
+                      update(['assets'], (draft) => {
+                        const a = draft.assets.find((x) => x.id === asset.id)
+                        if (a) a.category = e.target.value as ReferenceCategory
+                      })
+                    }
+                  >
+                    {REFERENCE_CATEGORIES.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <input
+                  className="w-full border-none bg-transparent text-[11px] text-zinc-500 placeholder:text-zinc-700 focus:outline-none"
+                  value={asset.caption}
+                  placeholder="Caption…"
+                  onChange={(e) =>
+                    update(['assets'], (draft) => {
+                      const a = draft.assets.find((x) => x.id === asset.id)
+                      if (a) a.caption = e.target.value
+                    })
+                  }
+                />
+                <input
+                  className="w-full border-none bg-transparent text-[11px] text-zinc-600 placeholder:text-zinc-800 focus:outline-none"
+                  value={asset.source || asset.url}
+                  placeholder="Source / URL…"
+                  onChange={(e) =>
+                    update(['assets'], (draft) => {
+                      const a = draft.assets.find((x) => x.id === asset.id)
+                      if (a) a.source = e.target.value
+                    })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       <Field label="Entry node" hint="Where the scene starts when played.">
         <Select

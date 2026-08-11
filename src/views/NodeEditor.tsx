@@ -8,9 +8,10 @@ import { Field, NumberInput, Select, TagEditor, TextArea, TextInput } from '../c
 import { NODE_COLORS } from './GraphCanvas'
 
 const NODE_TYPE_OPTIONS: { value: NodeType; label: string }[] = [
-  { value: 'description', label: 'Description' },
-  { value: 'dialogue', label: 'Dialogue' },
-  { value: 'thought', label: 'Thought' },
+  { value: 'beat', label: 'Beat' },
+  { value: 'description', label: 'Description (legacy)' },
+  { value: 'dialogue', label: 'Dialogue (legacy)' },
+  { value: 'thought', label: 'Thought (legacy)' },
   { value: 'choice', label: 'Choice' },
   { value: 'check', label: 'Check' },
   { value: 'outcome', label: 'Outcome' },
@@ -137,7 +138,15 @@ export function NodeEditor(props: { scene: Scene; node: NarrativeNode; onDelete:
         </Field>
       )}
 
-      {node.type !== 'jump' && (
+      {node.type === 'beat' && (
+        <p className="rounded border border-zinc-800 bg-zinc-900/40 p-2.5 text-xs text-zinc-500">
+          This beat contains {node.content.length} line{node.content.length === 1 ? '' : 's'}. Write
+          and edit its lines in <span className="text-zinc-300">Writer</span> view — this panel
+          edits the beat's own conditions, effects and metadata.
+        </p>
+      )}
+
+      {node.type !== 'jump' && node.type !== 'beat' && (
         <Field label={node.type === 'choice' ? 'Prompt' : 'Body'}>
           <TextArea
             serif

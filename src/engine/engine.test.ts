@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Condition, DistributiveOmit, Effect } from './types'
+import type { BeatContentType, Condition, DistributiveOmit, Effect } from './types'
 import {
+  createBeatContent,
+  createCharacter,
   createConnection,
   createEvidence,
   createNode,
@@ -10,6 +12,7 @@ import {
   createVoice,
   uuid,
 } from './factories'
+import { findLinesBySpeaker, speakerStats } from './corpus'
 import { evaluateCondition, evaluateConditionGroup } from './conditions'
 import { applyEffect } from './effects'
 import {
@@ -363,6 +366,290 @@ describe('acceptance scenario (spec §49)', () => {
     let session = startSession(project, scene.id, createInitialState(project))
     session = chooseOption(session, project, oCall.id)
     expect(session.state.variables[samTrust.id]).toBe(4)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// v0.2 — Beats
+// ---------------------------------------------------------------------------
+
+function beatItem(
+  type: BeatContentType,
+  body: string,
+  opts?: { speakerId?: string; conditions?: Condition[]; effects?: Effect[] },
+) {
+  const item = createBeatContent(type)
+  item.body = body
+  item.speakerId = opts?.speakerId ?? null
+  item.conditions = opts?.conditions ?? []
+  item.effects = opts?.effects ?? []
+  return item
+}
+
+describe('beats', () => {
+  it('evaluates content lines individually; hidden lines apply no effects', () => {
+    const { project, scene, stone, samTrust } = fixture()
+    const beat = createNode(scene.id, 'beat')
+    beat.content = [
+      beatItem('description', 'The torch beam climbs the Trimurti.'),
+      beatItem('thought', "These aren't erosion marks.", {
+        conditions: [cond({ kind: 'variable', variableId: stone.id, op: 'gt', value: 5 })],
+        effects: [eff({ type: 'increment', variableId: samTrust.id, amount: 1 })],
+      }),
+    ]
+    scene.nodes.push(beat)
+    scene.entryNodeId = beat.id
+
+    const low = startSession(project, scene.id, createInitialState(project)) // Stone = 3
+    const exec = low.transcript.find((e) => e.execution?.node.id === beat.id)!.execution!
+    expect(exec.visible).toBe(true)
+    expect(exec.content[0]!.visible).toBe(true)
+    expect(exec.content[1]!.visible).toBe(false)
+    expect(low.state.variables[samTrust.id]).toBe(3) // hidden line's effect skipped
+    expect(exec.content[1]!.conditions.results[0]!.actual).toBe('3')
+
+    const high = startSession(
+      project,
+      scene.id,
+      createInitialState(project, { variables: { [stone.id]: 7 } }),
+    )
+    expect(high.state.variables[samTrust.id]).toBe(4)
+  })
+
+  it('earlier line effects can satisfy later line conditions within one beat', () => {
+    const { project, scene, foundToolMarks } = fixture()
+    const beat = createNode(scene.id, 'beat')
+    beat.content = [
+      beatItem('description', 'Ved wipes away the dust.', {
+        effects: [eff({ type: 'setBoolean', variableId: foundToolMarks.id, value: true })],
+      }),
+      beatItem('description', 'The grooves are unmistakable.', {
+        conditions: [cond({ kind: 'boolean', variableId: foundToolMarks.id, value: true })],
+      }),
+    ]
+    scene.nodes.push(beat)
+    scene.entryNodeId = beat.id
+
+    const run = startSession(project, scene.id, createInitialState(project))
+    const exec = run.transcript.find((e) => e.execution?.node.id === beat.id)!.execution!
+    expect(exec.content[1]!.visible).toBe(true)
+  })
+
+  it('a beat ending in a choice waits, and option connections apply their effects', () => {
+    const { project, scene, samTrust } = fixture()
+    const beat = createNode(scene.id, 'beat')
+    beat.content = [
+      beatItem('dialogue', 'Sam. Come look at this.'),
+      beatItem('choice', 'Tell him about the plaque?'),
+    ]
+    const shareTarget = createNode(scene.id, 'beat')
+    shareTarget.content = [beatItem('description', 'Ved explains the date.')]
+    const hideTarget = createNode(scene.id, 'beat')
+    hideTarget.content = [beatItem('description', 'Ved says nothing.')]
+    scene.nodes.push(beat, shareTarget, hideTarget)
+    scene.entryNodeId = beat.id
+
+    const share = createConnection(scene.id, beat.id, shareTarget.id)
+    share.label = 'Tell him about the plaque'
+    share.effects = [
+      eff({ type: 'increment', variableId: samTrust.id, amount: -1 }),
+      eff({ type: 'addFlag', flag: 'VED_SHARED_DATE' }),
+    ]
+    const hide = createConnection(scene.id, beat.id, hideTarget.id)
+    hide.label = 'Say nothing'
+    hide.effects = [eff({ type: 'addFlag', flag: 'VED_HID_DATE' })]
+    scene.connections.push(share, hide)
+
+    let session = startSession(project, scene.id, createInitialState(project))
+    expect(session.awaiting).not.toBeNull()
+    expect(session.awaiting!.evals).toHaveLength(2)
+
+    session = chooseOption(session, project, share.id)
+    expect(session.state.variables[samTrust.id]).toBe(2) // 3 - 1
+    expect(session.state.flags).toContain('VED_SHARED_DATE')
+    expect(session.state.flags).not.toContain('VED_HID_DATE')
+    expect(session.transcript.some((e) => e.execution?.node.id === shareTarget.id)).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// v0.2 — Migration of v1 projects to beats
+// ---------------------------------------------------------------------------
+
+describe('v1 → v2 migration', () => {
+  it('collapses linear content chains into beats and rewires connections', () => {
+    const { project, scene, stone } = fixture()
+    project.meta.schemaVersion = 1
+
+    const desc = createNode(scene.id, 'description')
+    desc.body = 'Ved enters the chamber.'
+    const thought = createNode(scene.id, 'thought')
+    thought.body = "These aren't erosion marks."
+    thought.conditions = [cond({ kind: 'variable', variableId: stone.id, op: 'gt', value: 5 })]
+    const check = createNode(scene.id, 'check')
+    check.check = { variableId: stone.id, difficulty: 5 }
+    const outcome = createNode(scene.id, 'outcome')
+    outcome.body = 'Tool marks found.'
+    scene.nodes.push(desc, thought, check, outcome)
+    scene.entryNodeId = desc.id
+    scene.connections.push(createConnection(scene.id, desc.id, thought.id))
+    scene.connections.push(createConnection(scene.id, thought.id, check.id))
+    const success = createConnection(scene.id, check.id, outcome.id)
+    success.checkResult = 'success'
+    scene.connections.push(success)
+
+    const migrated = importProjectJson(exportProjectJson(project))
+    const s = migrated.scenes[0]!
+    const beats = s.nodes.filter((n) => n.type === 'beat')
+    expect(beats).toHaveLength(1)
+    const beat = beats[0]!
+    expect(beat.content.map((c) => c.type)).toEqual(['description', 'thought'])
+    expect(beat.content[1]!.conditions).toHaveLength(1)
+    expect(s.entryNodeId).toBe(beat.id)
+    // beat → check → outcome remain connected
+    expect(s.connections.some((c) => c.sourceNodeId === beat.id && c.targetNodeId === check.id)).toBe(true)
+    expect(s.nodes.some((n) => n.type === 'check')).toBe(true)
+    expect(migrated.meta.schemaVersion).toBe(2)
+
+    // The migrated project still plays: high Stone shows the thought line.
+    const run = startSession(
+      migrated,
+      s.id,
+      createInitialState(migrated, { variables: { [stone.id]: 7 } }),
+    )
+    const exec = run.transcript.find((e) => e.execution?.node.id === beat.id)!.execution!
+    expect(exec.content[1]!.visible).toBe(true)
+  })
+
+  it('does not touch already-v2 projects', () => {
+    const { project, scene } = fixture()
+    const beat = createNode(scene.id, 'beat')
+    beat.content = [beatItem('description', 'Already migrated.')]
+    scene.nodes.push(beat)
+    scene.entryNodeId = beat.id
+    const roundTripped = importProjectJson(exportProjectJson(project))
+    expect(roundTripped.scenes[0]!.nodes).toHaveLength(1)
+    expect(roundTripped.scenes[0]!.nodes[0]!.type).toBe('beat')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// v0.2 — Voice / character corpus
+// ---------------------------------------------------------------------------
+
+describe('corpus', () => {
+  it('finds every line for a voice across beats and legacy nodes', () => {
+    const { project, scene, voiceStone, stone } = fixture()
+    const sam = createCharacter('Sam')
+    project.characters.push(sam)
+
+    const beat = createNode(scene.id, 'beat')
+    beat.title = 'Ved Notices the Damage'
+    beat.content = [
+      beatItem('thought', 'The grooves are parallel.', { speakerId: voiceStone.id }),
+      beatItem('dialogue', 'What?', { speakerId: sam.id }),
+    ]
+    const legacy = createNode(scene.id, 'thought')
+    legacy.speakerType = 'voice'
+    legacy.speakerId = voiceStone.id
+    legacy.body = 'The mortar changes here.'
+    const check = createNode(scene.id, 'check')
+    check.check = { variableId: stone.id, difficulty: 5 }
+    scene.nodes.push(beat, legacy, check)
+
+    const stoneLines = findLinesBySpeaker(project, 'voice', voiceStone.id)
+    expect(stoneLines.map((l) => l.body)).toEqual([
+      'The grooves are parallel.',
+      'The mortar changes here.',
+    ])
+    expect(stoneLines[0]!.nodeTitle).toBe('Ved Notices the Damage')
+
+    const samLines = findLinesBySpeaker(project, 'character', sam.id)
+    expect(samLines).toHaveLength(1)
+
+    const stats = speakerStats(project, 'voice', voiceStone.id)
+    expect(stats.lineCount).toBe(2)
+    expect(stats.sceneCount).toBe(1)
+    expect(stats.checkCount).toBe(1) // Stone's associated variable is checked once
+  })
+})
+
+// ---------------------------------------------------------------------------
+// v0.2 — §39 acceptance: write beats without touching the graph model shape
+// ---------------------------------------------------------------------------
+
+describe('acceptance scenario (spec v0.2 §39)', () => {
+  it('two beats + a choice: graph stays small, text intact, play works', () => {
+    const { project, scene, samTrust, voiceStone, stone } = fixture()
+    const doubt = createVoice('Doubt')
+    const doubtVar = createVariable('Doubt', 'number', 'skill')
+    doubtVar.initial = 5
+    project.variables.push(doubtVar)
+    doubt.associatedVariableId = doubtVar.id
+    project.voices.push(doubt)
+    const ved = createCharacter('Ved')
+    const sam = createCharacter('Sam')
+    project.characters.push(ved, sam)
+
+    const beat1 = createNode(scene.id, 'beat')
+    beat1.title = 'Ved Notices the Damage'
+    beat1.content = [
+      beatItem('description', 'The torch beam catches the damaged cheek.'),
+      beatItem('thought', "Those aren't erosion marks. The grooves are parallel.", {
+        speakerId: voiceStone.id,
+        conditions: [cond({ kind: 'variable', variableId: stone.id, op: 'gt', value: 4 })],
+      }),
+      beatItem('dialogue', 'Sam.', { speakerId: ved.id }),
+      beatItem('dialogue', 'What?', { speakerId: sam.id }),
+      beatItem('thought', 'There you go again.', {
+        speakerId: doubt.id,
+        conditions: [cond({ kind: 'variable', variableId: doubtVar.id, op: 'gt', value: 3 })],
+      }),
+    ]
+
+    const beat2 = createNode(scene.id, 'beat')
+    beat2.title = 'Ved Questions Sam'
+    beat2.content = [beatItem('choice', 'Tell Sam about the plaque?')]
+
+    const shareBeat = createNode(scene.id, 'beat')
+    shareBeat.title = 'Share Date'
+    const hideBeat = createNode(scene.id, 'beat')
+    hideBeat.title = 'Hide Date'
+    scene.nodes.push(beat1, beat2, shareBeat, hideBeat)
+    scene.entryNodeId = beat1.id
+    scene.connections.push(createConnection(scene.id, beat1.id, beat2.id))
+    const share = createConnection(scene.id, beat2.id, shareBeat.id)
+    share.label = 'Tell Sam about the plaque'
+    share.effects = [
+      eff({ type: 'increment', variableId: samTrust.id, amount: -1 }),
+      eff({ type: 'addFlag', flag: 'VED_SHARED_DATE' }),
+    ]
+    const hide = createConnection(scene.id, beat2.id, hideBeat.id)
+    hide.label = 'Say nothing'
+    hide.effects = [eff({ type: 'addFlag', flag: 'VED_HID_DATE' })]
+    scene.connections.push(share, hide)
+
+    // Graph stays structural: 4 beats, not 6+ content boxes.
+    expect(scene.nodes).toHaveLength(4)
+    expect(scene.nodes.every((n) => n.type === 'beat')).toBe(true)
+
+    // Round-trip preserves every line of text.
+    const reimported = importProjectJson(exportProjectJson(project))
+    expect(reimported).toEqual(project)
+
+    // Play: with Stone 7, Doubt 5 both conditional thoughts show; choice works.
+    let session = startSession(
+      project,
+      scene.id,
+      createInitialState(project, { variables: { [stone.id]: 7 } }),
+    )
+    const exec1 = session.transcript.find((e) => e.execution?.node.id === beat1.id)!.execution!
+    expect(exec1.content.filter((c) => c.visible)).toHaveLength(5)
+    expect(session.awaiting).not.toBeNull()
+    session = chooseOption(session, project, share.id)
+    expect(session.state.variables[samTrust.id]).toBe(2)
+    expect(session.state.flags).toContain('VED_SHARED_DATE')
+    expect(session.ended).toBe(true)
   })
 })
 

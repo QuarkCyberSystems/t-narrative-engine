@@ -116,6 +116,34 @@ export function TagEditor(props: { tags: string[]; onChange: (tags: string[]) =>
   )
 }
 
+/** Small inline popover: click the trigger to open a floating panel. Used in
+ *  Writer View so metadata never permanently crowds the prose. */
+export function Popover(props: {
+  trigger: (open: boolean) => ReactNode
+  children: ReactNode
+  width?: string
+  align?: 'left' | 'right'
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <span className="relative inline-block">
+      <span onClick={() => setOpen(!open)}>{props.trigger(open)}</span>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div
+            className={`absolute z-50 mt-1 ${props.align === 'right' ? 'right-0' : 'left-0'} ${
+              props.width ?? 'w-[26rem]'
+            } max-h-96 overflow-y-auto rounded border border-zinc-700 bg-zinc-950 p-3 shadow-2xl`}
+          >
+            {props.children}
+          </div>
+        </>
+      )}
+    </span>
+  )
+}
+
 export function Modal(props: {
   title: string
   onClose: () => void

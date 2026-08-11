@@ -1,5 +1,5 @@
-import type { Project, Scene } from './types'
-import { createProject } from './factories'
+import type { BeatContentItem, NarrativeNode, Project, Scene } from './types'
+import { createEpistemicState, createProject } from './factories'
 
 /**
  * On disk, a project is a folder of small JSON files (one per scene/character/
@@ -10,7 +10,7 @@ import { createProject } from './factories'
 
 export type FileMap = Record<string, unknown>
 
-export const CURRENT_SCHEMA_VERSION = 1
+export const CURRENT_SCHEMA_VERSION = 2
 
 export function projectFilePath(
   kind: 'scene' | 'character' | 'voice' | 'evidence' | 'card' | 'profile',
@@ -86,9 +86,154 @@ export function assembleProject(files: FileMap): Project {
   return migrateProject(project)
 }
 
-/** Placeholder for future on-disk format migrations, keyed by schemaVersion. */
+/** Fill in fields introduced after a file was written, so older JSON never
+ *  crashes newer code. Runs on every load, regardless of schemaVersion. */
+function normalizeProject(project: Project): Project {
+  for (const scene of project.scenes) {
+    scene.dramaticQuestion ??= ''
+    scene.sceneSecret ??= ''
+    scene.epistemic ??= createEpistemicState()
+    for (const key of Object.keys(createEpistemicState()) as (keyof Scene['epistemic'])[]) {
+      scene.epistemic[key] ??= [] as never
+    }
+    for (const node of scene.nodes) {
+      node.content ??= []
+      node.imageIds ??= []
+    }
+    for (const conn of scene.connections) {
+      conn.effects ??= []
+    }
+  }
+  for (const asset of project.assets) {
+    asset.category ??= 'mood'
+    asset.caption ??= ''
+    asset.source ??= ''
+    asset.url ??= ''
+    asset.notes ??= ''
+  }
+  return project
+}
+
+/**
+ * v1 → v2: collapse linear chains of standalone content nodes (description /
+ * dialogue / thought) into beat nodes. Content, conditions and effects are
+ * preserved as beat content items; connections are rewired; nothing is
+ * deleted. Structural nodes (choice, check, outcome, jump) are untouched.
+ */
+function migrateV1ToBeats(project: Project): Project {
+  const CONTENT_TYPES = new Set(['description', 'dialogue', 'thought'])
+
+  for (const scene of project.scenes) {
+    const nodeById = new Map(scene.nodes.map((n) => [n.id, n]))
+    const outgoing = new Map<string, typeof scene.connections>()
+    const incoming = new Map<string, typeof scene.connections>()
+    for (const c of scene.connections) {
+      outgoing.set(c.sourceNodeId, [...(outgoing.get(c.sourceNodeId) ?? []), c])
+      incoming.set(c.targetNodeId, [...(incoming.get(c.targetNodeId) ?? []), c])
+    }
+
+    // A plain link is an unlabeled, unconditioned, untagged connection — the
+    // only kind that can be safely absorbed into a beat.
+    const isPlainLink = (c: (typeof scene.connections)[number]) =>
+      !c.label && c.conditions.length === 0 && c.checkResult === null
+
+    // A node can continue a chain if it's a content node with at most one
+    // incoming and at most one outgoing connection.
+    const chainable = (n: NarrativeNode | undefined): n is NarrativeNode =>
+      !!n &&
+      CONTENT_TYPES.has(n.type) &&
+      (incoming.get(n.id) ?? []).length <= 1 &&
+      (outgoing.get(n.id) ?? []).length <= 1
+
+    const consumed = new Set<string>()
+    const chains: NarrativeNode[][] = []
+
+    for (const node of scene.nodes) {
+      if (consumed.has(node.id) || !chainable(node)) continue
+      // Only start a chain at its head: no chainable predecessor via plain link.
+      const pred = (incoming.get(node.id) ?? [])[0]
+      if (pred && isPlainLink(pred) && chainable(nodeById.get(pred.sourceNodeId))) continue
+
+      const chain: NarrativeNode[] = [node]
+      consumed.add(node.id)
+      let current = node
+      for (;;) {
+        const out = (outgoing.get(current.id) ?? [])[0]
+        if (!out || !isPlainLink(out)) break
+        const next = nodeById.get(out.targetNodeId)
+        if (!chainable(next) || consumed.has(next.id)) break
+        chain.push(next)
+        consumed.add(next.id)
+        current = next
+      }
+      chains.push(chain)
+    }
+
+    for (const chain of chains) {
+      const head = chain[0]!
+      const beat: NarrativeNode = {
+        // Reuse the chain head's id: connections and entryNodeId that pointed
+        // at the head keep working, and the migration is deterministic across
+        // repeated loads of an unsaved project.
+        id: head.id,
+        sceneId: scene.id,
+        type: 'beat',
+        title: head.title || firstWords(head.body),
+        body: '',
+        speakerType: 'none',
+        speakerId: null,
+        conditionMode: 'all',
+        conditions: [],
+        effects: [],
+        check: null,
+        jumpToSceneId: null,
+        content: chain.map(
+          (n): BeatContentItem => ({
+            id: n.id, // keep the node id so nothing external dangles
+            type: n.type as BeatContentItem['type'],
+            speakerId: n.speakerId,
+            body: n.body,
+            conditionMode: n.conditionMode,
+            conditions: n.conditions,
+            effects: n.effects,
+            notes: n.notes,
+          }),
+        ),
+        imageIds: chain.flatMap((n) => n.imageIds),
+        tags: [...new Set(chain.flatMap((n) => n.tags))],
+        notes: '',
+        x: head.x,
+        y: head.y,
+        createdAt: head.createdAt,
+        updatedAt: head.updatedAt,
+      }
+
+      const chainIds = new Set(chain.map((n) => n.id))
+      scene.nodes = scene.nodes.filter((n) => !chainIds.has(n.id))
+      scene.nodes.push(beat)
+      // Drop internal links; re-point external connections at the beat. The
+      // beat keeps the head's id, so incoming connections already match.
+      scene.connections = scene.connections.filter(
+        (c) => !(chainIds.has(c.sourceNodeId) && chainIds.has(c.targetNodeId)),
+      )
+      for (const c of scene.connections) {
+        if (chainIds.has(c.sourceNodeId)) c.sourceNodeId = beat.id
+      }
+      if (scene.entryNodeId && chainIds.has(scene.entryNodeId)) scene.entryNodeId = beat.id
+    }
+  }
+  return project
+}
+
+function firstWords(text: string): string {
+  const words = text.trim().split(/\s+/).slice(0, 5).join(' ')
+  return words.length > 0 ? words : 'Beat'
+}
+
+/** Stepwise on-disk format migrations, keyed by schemaVersion. */
 export function migrateProject(project: Project): Project {
-  // schemaVersion 1 is current; add stepwise migrations here as it grows.
+  normalizeProject(project)
+  if (project.meta.schemaVersion < 2) migrateV1ToBeats(project)
   project.meta.schemaVersion = CURRENT_SCHEMA_VERSION
   return project
 }
@@ -188,6 +333,7 @@ export function exportRuntimeJson(project: Project): string {
         effects: n.effects,
         check: n.check,
         jumpToSceneId: n.jumpToSceneId,
+        content: n.content.map(({ notes: _n, ...item }) => item),
         imageIds: n.imageIds,
         tags: n.tags,
       })),

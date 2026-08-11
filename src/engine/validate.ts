@@ -120,6 +120,11 @@ export function validateProject(project: Project): ValidationIssue[] {
         if (missing)
           add('error', `Condition on connection “${conn.label || 'unlabeled'}” references ${missing}.`, scene.id, conn.sourceNodeId)
       }
+      for (const e of conn.effects) {
+        const missing = effectMissingRef(e, project)
+        if (missing)
+          add('error', `An effect on option “${conn.label || 'unlabeled'}” references ${missing}.`, scene.id, conn.sourceNodeId)
+      }
     }
 
     const hasIncoming = new Set(scene.connections.map((c) => c.targetNodeId))
@@ -156,6 +161,34 @@ export function validateProject(project: Project): ValidationIssue[] {
         add('warning', `Node ${where} has a missing voice speaker.`, scene.id, node.id)
       if ((node.type === 'dialogue' || node.type === 'thought') && node.speakerType === 'none')
         add('warning', `${node.type === 'dialogue' ? 'Dialogue' : 'Thought'} ${where} has no speaker.`, scene.id, node.id)
+
+      // Beat content items
+      for (const item of node.content) {
+        const lineWhere = `a ${item.type} line in beat ${where}`
+        if (item.type === 'dialogue' && !project.characters.some((c) => c.id === item.speakerId))
+          add('warning', `Dialogue line in beat ${where} has no valid character speaker.`, scene.id, node.id)
+        if (item.type === 'thought' && !project.voices.some((v) => v.id === item.speakerId))
+          add('warning', `Thought line in beat ${where} has no valid voice speaker.`, scene.id, node.id)
+        for (const c of item.conditions) {
+          const missing = conditionMissingRef(c, project)
+          if (missing) add('error', `Condition on ${lineWhere} references ${missing}.`, scene.id, node.id)
+        }
+        for (const e of item.effects) {
+          const missing = effectMissingRef(e, project)
+          if (missing) add('error', `An effect on ${lineWhere} references ${missing}.`, scene.id, node.id)
+        }
+        if (item.conditionMode === 'all') {
+          const impossible = findImpossibleGroup(item.conditions)
+          if (impossible)
+            add('warning', `Conditions on ${lineWhere} can never pass: the group ${impossible}.`, scene.id, node.id)
+        }
+      }
+      if (
+        node.type === 'beat' &&
+        node.content.some((i) => i.type === 'choice') &&
+        !scene.connections.some((c) => c.sourceNodeId === node.id)
+      )
+        add('warning', `Beat ${where} ends in a choice but has no option connections.`, scene.id, node.id)
 
       for (const c of node.conditions) {
         const missing = conditionMissingRef(c, project)

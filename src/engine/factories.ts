@@ -1,6 +1,9 @@
 import type {
+  BeatContentItem,
+  BeatContentType,
   Character,
   Connection,
+  EpistemicState,
   Evidence,
   KnowledgeCard,
   NarrativeNode,
@@ -29,6 +32,16 @@ export function slugify(title: string): string {
     .replace(/(^-|-$)/g, '')
 }
 
+export function createEpistemicState(): EpistemicState {
+  return {
+    observations: [],
+    institutionalClaims: [],
+    characterBeliefs: [],
+    playerKnowledge: [],
+    worldTruth: [],
+  }
+}
+
 export function createScene(title: string): Scene {
   const ts = now()
   return {
@@ -40,6 +53,9 @@ export function createScene(title: string): Scene {
     situation: '',
     playerObjective: '',
     hiddenTruth: '',
+    dramaticQuestion: '',
+    sceneSecret: '',
+    epistemic: createEpistemicState(),
     entryNodeId: null,
     imageIds: [],
     tags: [],
@@ -66,6 +82,7 @@ export function createNode(sceneId: string, type: NodeType, x = 0, y = 0): Narra
     effects: [],
     check: type === 'check' ? { variableId: null, difficulty: 5 } : null,
     jumpToSceneId: null,
+    content: [],
     imageIds: [],
     tags: [],
     notes: '',
@@ -91,6 +108,20 @@ export function createConnection(
     conditions: [],
     priority: 0,
     checkResult: null,
+    effects: [],
+  }
+}
+
+export function createBeatContent(type: BeatContentType): BeatContentItem {
+  return {
+    id: uuid(),
+    type,
+    speakerId: null,
+    body: '',
+    conditionMode: 'all',
+    conditions: [],
+    effects: [],
+    notes: '',
   }
 }
 
@@ -178,8 +209,8 @@ export function createProject(title: string): Project {
       id: uuid(),
       title,
       description: '',
-      version: '0.1',
-      schemaVersion: 1,
+      version: '0.2',
+      schemaVersion: 2,
       createdAt: ts,
       updatedAt: ts,
     },

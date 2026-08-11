@@ -1,6 +1,7 @@
 import type {
   CheckResult,
   ConnectionEval,
+  ContentExecution,
   EntityId,
   NarrativeNode,
   NodeExecution,
@@ -56,11 +57,40 @@ export function executeNode(
   const stateBefore = state
 
   if (!conditions.passed) {
-    return { node, visible: false, conditions, effects: [], stateBefore, stateAfter: state }
+    return {
+      node,
+      visible: false,
+      conditions,
+      effects: [],
+      content: [],
+      stateBefore,
+      stateAfter: state,
+    }
   }
 
-  const { state: stateAfter, results } = applyEffects(node.effects, state, project)
-  return { node, visible: true, conditions, effects: results, stateBefore, stateAfter }
+  let { state: current, results } = applyEffects(node.effects, state, project)
+
+  // Beat content: each line has its own conditions; effects of hidden lines
+  // are NOT applied. Lines are evaluated in order against the evolving state,
+  // so an earlier line's effect can satisfy a later line's condition.
+  const content: ContentExecution[] = []
+  for (const item of node.content) {
+    const itemConditions = evaluateConditionGroup(
+      item.conditions,
+      item.conditionMode,
+      current,
+      project,
+    )
+    if (!itemConditions.passed) {
+      content.push({ item, visible: false, conditions: itemConditions, effects: [] })
+      continue
+    }
+    const applied = applyEffects(item.effects, current, project)
+    current = applied.state
+    content.push({ item, visible: true, conditions: itemConditions, effects: applied.results })
+  }
+
+  return { node, visible: true, conditions, effects: results, content, stateBefore, stateAfter: current }
 }
 
 /** Evaluate every outgoing connection of a node (sorted by priority), keeping

@@ -52,6 +52,18 @@ export function findReferences(project: Project, kind: RefKind, id: EntityId): R
         refs.push({ description: `Condition on ${where}`, sceneId: scene.id, nodeId: node.id })
       if (node.effects.some((e) => effectRefersTo(e, kind, id)))
         refs.push({ description: `Effect on ${where}`, sceneId: scene.id, nodeId: node.id })
+      for (const item of node.content) {
+        const lineWhere = `a ${item.type} line in beat “${node.title || 'untitled'}” (${scene.title})`
+        if (item.conditions.some((c) => conditionRefersTo(c, kind, id)))
+          refs.push({ description: `Condition on ${lineWhere}`, sceneId: scene.id, nodeId: node.id })
+        if (item.effects.some((e) => effectRefersTo(e, kind, id)))
+          refs.push({ description: `Effect on ${lineWhere}`, sceneId: scene.id, nodeId: node.id })
+        if (
+          (kind === 'character' && item.type === 'dialogue' && item.speakerId === id) ||
+          (kind === 'voice' && item.type === 'thought' && item.speakerId === id)
+        )
+          refs.push({ description: `Speaker of ${lineWhere}`, sceneId: scene.id, nodeId: node.id })
+      }
       if (kind === 'variable' && node.check?.variableId === id)
         refs.push({ description: `Check skill on ${where}`, sceneId: scene.id, nodeId: node.id })
       if (kind === 'scene' && node.jumpToSceneId === id)
@@ -71,7 +83,36 @@ export function findReferences(project: Project, kind: RefKind, id: EntityId): R
           sceneId: scene.id,
           nodeId: conn.sourceNodeId,
         })
+      if (conn.effects.some((e) => effectRefersTo(e, kind, id)))
+        refs.push({
+          description: `Effect on option “${conn.label || 'unlabeled'}” in ${scene.title}`,
+          sceneId: scene.id,
+          nodeId: conn.sourceNodeId,
+        })
     }
+    if (kind === 'evidence') {
+      const epistemicLists = [
+        scene.epistemic.observations,
+        scene.epistemic.institutionalClaims,
+        scene.epistemic.playerKnowledge,
+        scene.epistemic.worldTruth,
+      ]
+      if (
+        epistemicLists.some((list) => list.some((e) => e.evidenceIds.includes(id))) ||
+        scene.epistemic.characterBeliefs.some((b) => b.evidenceIds.includes(id))
+      )
+        refs.push({
+          description: `Epistemic state of scene ${scene.title}`,
+          sceneId: scene.id,
+          nodeId: null,
+        })
+    }
+    if (kind === 'character' && scene.epistemic.characterBeliefs.some((b) => b.characterId === id))
+      refs.push({
+        description: `Character belief in scene ${scene.title}`,
+        sceneId: scene.id,
+        nodeId: null,
+      })
     if (kind === 'asset' && scene.imageIds.includes(id))
       refs.push({ description: `Image on scene ${scene.title}`, sceneId: scene.id, nodeId: null })
   }

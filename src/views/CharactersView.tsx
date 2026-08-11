@@ -5,6 +5,7 @@ import { findReferences } from '../engine/references'
 import { useProject, useProjectStore } from '../store/projectStore'
 import { ImageStrip } from '../components/ImageStrip'
 import { ConfirmDelete, Field, ListDetail, TagEditor, TextArea, TextInput } from '../components/ui'
+import { CorpusPanel } from '../components/CorpusPanel'
 
 export function CharactersView() {
   const project = useProject()
@@ -63,6 +64,8 @@ export function CharactersView() {
                 Delete
               </button>
             </div>
+
+            <CorpusPanel speakerType="character" speakerId={character.id} />
 
             <Field label="Portraits / reference images">
               <ImageStrip

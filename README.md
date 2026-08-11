@@ -3,9 +3,11 @@
 ![T Narrative Engine — story graph editor](docs/t_narrative_engine.jpeg)
 
 A local-first authoring tool for reactive narrative games (built for **Agastya Statis**).
-Writers create scenes, branching choices, internal voices, evidence and world state —
-without writing code — then play-test the story and export it as structured JSON for a
-game engine.
+Writers work in a script-like **Writer View** — beats of prose, dialogue and internal
+voices with conditions and effects as unobtrusive chips — while a **Graph View** of the
+same data shows the dramatic architecture: beats, checks, choices, consequences. Then
+they play-test the story with full "why did this appear?" debugging and export
+structured JSON for a game engine.
 
 This is the authoring tool, not the game.
 
@@ -96,6 +98,24 @@ All narrative logic lives in `src/engine` and is UI-independent:
   loop: advance until a choice or the end, resolve checks via success/failure
   connections (fail-forward: a check with one path follows it either way), handle
   cross-scene jumps, produce the playthrough summary.
+
+## Beats (v0.2)
+
+The primary structural node is the **beat** — a continuous dramatic unit whose
+`content[]` holds the actual lines (description / dialogue / thought / choice), each
+with its own conditions and effects. The graph shows one node per beat; Writer View
+edits the lines. Both views operate on the same `Scene.nodes` + `connections` — one
+canonical model, two presentations. Choice options are the beat's outgoing connections;
+connections carry `effects[]` applied when followed.
+
+Projects written before beats (schemaVersion 1) are migrated on load: linear chains of
+standalone content nodes collapse into beats, preserving all text, conditions, effects
+and connections (`migrateProject` in `src/engine/serialize.ts`).
+
+Scenes also carry writer-only narrative metadata: `dramaticQuestion`, `sceneSecret`,
+and an `epistemic` state separating observations, institutional claims, character
+beliefs, player knowledge and world truth. All of it is stripped from the runtime
+export.
 
 ## Condition format
 

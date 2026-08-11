@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import {
+  createBeatContent,
   createCard,
   createCharacter,
   createConnection,
@@ -173,21 +174,37 @@ scene.summary = 'Ved enters the Trimurti chamber after hours.'
 scene.situation = 'The site is closed. The evening ferry has left. Ved has a torch and one hour.'
 scene.playerObjective = 'Understand what caused the visible damage to the Trimurti.'
 scene.hiddenTruth = 'Configurable by writers.'
+scene.dramaticQuestion = 'Was the damage really caused during the period Ved has been told?'
+scene.sceneSecret = 'The restoration crew found another inscription beneath the plaster.'
+scene.epistemic = {
+  observations: [
+    { id: uuid(), text: 'The left face is damaged; several grooves appear parallel.', evidenceIds: [], notes: '' },
+    { id: uuid(), text: 'The plaque mentions restoration in 1914.', evidenceIds: [], notes: '' },
+  ],
+  institutionalClaims: [
+    { id: uuid(), text: 'Damage is attributed to Portuguese soldiers.', evidenceIds: [], notes: '' },
+  ],
+  characterBeliefs: [
+    { id: uuid(), characterId: sam.id, text: 'Ved is drawing conclusions too quickly.', evidenceIds: [] },
+  ],
+  playerKnowledge: [],
+  worldTruth: [{ id: uuid(), text: 'Intentionally unresolved.', evidenceIds: [], notes: '' }],
+}
 scene.tags = ['Elephanta', 'Chronology', 'Main Investigation']
 project.scenes.push(scene)
 
-const enter = createNode(scene.id, 'description', 0, 0)
-enter.title = 'Ved enters the chamber'
-enter.body =
+// Beat: entering the chamber (description + conditional Stone thought)
+const enterBeat = createNode(scene.id, 'beat', 0, 0)
+enterBeat.title = 'Ved Enters the Chamber'
+const enterLine = createBeatContent('description')
+enterLine.body =
   'The torch beam climbs the Trimurti. Three faces, six metres of basalt. The left cheek of the western face is broken — a wound the guidebooks call "Portuguese target practice."'
-
-const stoneThought = createNode(scene.id, 'thought', 0, 160)
-stoneThought.title = 'Stone observes the damage'
-stoneThought.speakerType = 'voice'
-stoneThought.speakerId = voiceStone.id
-stoneThought.body = "These aren't erosion marks. The grooves are parallel. Cut, not weathered."
-stoneThought.conditions = [cond({ kind: 'variable', variableId: stone.id, op: 'gt', value: 5 })]
-stoneThought.notes = 'Only appears for a Ved with high Stone. Acceptance-test node.'
+const stoneLine = createBeatContent('thought')
+stoneLine.speakerId = voiceStone.id
+stoneLine.body = "These aren't erosion marks. The grooves are parallel. Cut, not weathered."
+stoneLine.conditions = [cond({ kind: 'variable', variableId: stone.id, op: 'gt', value: 5 })]
+stoneLine.notes = 'Only appears for a Ved with high Stone. Acceptance-test line.'
+enterBeat.content = [enterLine, stoneLine]
 
 const check = createNode(scene.id, 'check', 0, 320)
 check.title = 'Chronology check'
@@ -205,8 +222,12 @@ const checkFailure = createNode(scene.id, 'outcome', 220, 480)
 checkFailure.title = 'It looks ordinary'
 checkFailure.body = 'A plaque, a date, a broken face. Ved files it away and moves on.'
 
-const choice = createNode(scene.id, 'choice', 0, 640)
-choice.title = 'What does Ved do?'
+// Beat ending in a choice: options are the beat's outgoing connections.
+const choice = createNode(scene.id, 'beat', 0, 640)
+choice.title = 'What Does Ved Do?'
+const choicePrompt = createBeatContent('choice')
+choicePrompt.body = 'The chamber holds its silence. The torch is getting warm in his hand.'
+choice.content = [choicePrompt]
 
 const examine = createNode(scene.id, 'outcome', -300, 820)
 examine.title = 'Tool marks found'
@@ -228,11 +249,10 @@ const leave = createNode(scene.id, 'outcome', 300, 820)
 leave.title = 'Ved leaves'
 leave.body = 'The last ferry horn sounds across the water. Whatever the stone is holding, it has held it a long time. It can hold it one more night.'
 
-scene.nodes.push(enter, stoneThought, check, checkSuccess, checkFailure, choice, examine, callSam, leave)
-scene.entryNodeId = enter.id
+scene.nodes.push(enterBeat, check, checkSuccess, checkFailure, choice, examine, callSam, leave)
+scene.entryNodeId = enterBeat.id
 
-const c1 = createConnection(scene.id, enter.id, stoneThought.id)
-const c2 = createConnection(scene.id, stoneThought.id, check.id)
+const c2 = createConnection(scene.id, enterBeat.id, check.id)
 const cS = createConnection(scene.id, check.id, checkSuccess.id)
 cS.checkResult = 'success'
 const cF = createConnection(scene.id, check.id, checkFailure.id)
@@ -246,7 +266,7 @@ oCall.label = 'Call Sam inside'
 const oLeave = createConnection(scene.id, choice.id, leave.id)
 oLeave.label = 'Leave'
 oLeave.priority = 2
-scene.connections.push(c1, c2, cS, cF, c3, c4, oExamine, oCall, oLeave)
+scene.connections.push(c2, cS, cF, c3, c4, oExamine, oCall, oLeave)
 
 // --- Test profiles ----------------------------------------------------------
 

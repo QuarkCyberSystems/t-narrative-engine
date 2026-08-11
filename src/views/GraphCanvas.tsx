@@ -17,6 +17,7 @@ import { useProject, useProjectStore } from '../store/projectStore'
 import { speakerName } from '../engine/lookup'
 
 export const NODE_COLORS: Record<NodeType, string> = {
+  beat: '#e4e4e7',
   description: '#71717b',
   dialogue: '#38bdf8',
   thought: '#a78bfa',
@@ -36,6 +37,52 @@ interface FlowData extends Record<string, unknown> {
 function NarrativeFlowNode(props: NodeProps<Node<FlowData>>) {
   const { nnode, isEntry, speaker, checkMissingFailure } = props.data
   const color = NODE_COLORS[nnode.type]
+
+  // Beat nodes summarize their content (spec v0.2 §29): counts + a preview
+  // line, never the full dialogue.
+  if (nnode.type === 'beat') {
+    const lines = nnode.content.length
+    const voices = new Set(
+      nnode.content.filter((i) => i.type === 'thought' && i.speakerId).map((i) => i.speakerId),
+    ).size
+    const conditional = nnode.content.filter((i) => i.conditions.length > 0).length
+    const preview = nnode.content.find((i) => i.body.trim())?.body ?? ''
+    return (
+      <div
+        className={`w-56 rounded border bg-zinc-900/95 shadow-lg ${
+          props.selected ? 'border-zinc-300' : 'border-zinc-700'
+        }`}
+        style={{ borderLeftColor: color, borderLeftWidth: 3 }}
+      >
+        <Handle type="target" position={Position.Top} />
+        <div className="flex items-center gap-1.5 px-2 pt-1.5">
+          <span className="text-[9px] font-bold tracking-widest text-zinc-400 uppercase">beat</span>
+          {isEntry && (
+            <span className="rounded bg-zinc-800 px-1 text-[9px] tracking-wider text-zinc-400">ENTRY</span>
+          )}
+          {nnode.conditions.length > 0 && (
+            <span className="text-[9px] text-zinc-500">◇{nnode.conditions.length}</span>
+          )}
+        </div>
+        <div className="px-2 pt-0.5 text-xs font-semibold tracking-wide text-zinc-100 uppercase">
+          {nnode.title || 'Untitled beat'}
+        </div>
+        <div className="px-2 pt-0.5 text-[10px] text-zinc-500">
+          {lines} line{lines === 1 ? '' : 's'}
+          {voices > 0 && ` · ${voices} voice${voices === 1 ? '' : 's'}`}
+          {conditional > 0 && ` · ${conditional} conditional`}
+        </div>
+        {preview && (
+          <div className="px-2 pt-0.5 pb-1.5 font-serif text-[11px] leading-snug text-zinc-500 italic">
+            {preview.length > 70 ? preview.slice(0, 70) + '…' : preview}
+          </div>
+        )}
+        {!preview && <div className="pb-1.5" />}
+        <Handle type="source" position={Position.Bottom} />
+      </div>
+    )
+  }
+
   const excerpt = nnode.body.length > 90 ? nnode.body.slice(0, 90) + '…' : nnode.body
   return (
     <div

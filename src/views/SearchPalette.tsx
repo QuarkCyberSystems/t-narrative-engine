@@ -52,7 +52,45 @@ export function SearchPalette(props: { onClose: () => void }) {
             sceneId: scene.id,
             nodeId: node.id,
           })
+        // Lines inside beats — result identifies scene → beat context.
+        for (const item of node.content) {
+          if (match(item.body, item.notes))
+            results.push({
+              kind: item.type,
+              title: `${scene.title} → ${node.title || 'beat'}`,
+              context: excerpt(item.body),
+              view: 'story',
+              sceneId: scene.id,
+              nodeId: node.id,
+            })
+        }
       }
+      // Epistemic state entries
+      const epistemicTexts = [
+        ...scene.epistemic.observations,
+        ...scene.epistemic.institutionalClaims,
+        ...scene.epistemic.playerKnowledge,
+        ...scene.epistemic.worldTruth,
+        ...scene.epistemic.characterBeliefs,
+      ]
+      for (const entry of epistemicTexts) {
+        if (match(entry.text))
+          results.push({
+            kind: 'epistemic',
+            title: `Epistemic — ${scene.title}`,
+            context: excerpt(entry.text),
+            view: 'story',
+            sceneId: scene.id,
+          })
+      }
+      if (match(scene.dramaticQuestion, scene.sceneSecret))
+        results.push({
+          kind: 'scene meta',
+          title: scene.title,
+          context: excerpt(scene.dramaticQuestion || scene.sceneSecret),
+          view: 'story',
+          sceneId: scene.id,
+        })
       for (const conn of scene.connections) {
         if (match(conn.label))
           results.push({

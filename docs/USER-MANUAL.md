@@ -58,43 +58,64 @@ edits whatever you've selected.
 ### Scenes
 
 A scene is a location or narrative sequence ("Elephanta — Trimurti Chamber"). Click
-**+** above the scene list to create one. With nothing selected in the graph, the right
-panel edits the scene itself: location, situation, player objective, **hidden truth**
-(what's really going on — never shown to the player), mood images, tags, notes.
+**+** above the scene list to create one. With nothing selected, the right panel edits
+the scene itself: location, situation, player objective, **dramatic question** (the
+tension that drives the scene — stays visible while you write), **scene secret** and
+**hidden truth** (writer-only), the epistemic state (§ below), references, tags, notes.
 
-Every scene has an **entry node** — where playback starts. The first node you create
-becomes the entry automatically; change it later with "Make entry" on any node.
+Every scene has an **entry node** — where playback starts.
 
-### Node types
+### Writer and Graph: two views of one story
 
-Add nodes from the toolbar above the graph:
+The **WRITER / GRAPH** toggle switches between two representations of the same scene.
+Writer View is where you write; Graph View is where you think structurally. Anything
+you do in one appears immediately in the other — there is only one story underneath.
+
+### Beats — the unit of drama
+
+Prose doesn't live directly in the graph. It lives inside **beats**: continuous
+dramatic units ("Ved Notices the Damage") that contain any number of **lines** —
+descriptions, dialogue, thoughts, and optionally a closing choice. The graph shows one
+node per beat, so a ten-minute scene is 8–20 meaningful nodes instead of 300 draggable
+sentences.
+
+Structural nodes in the graph:
 
 | Type | Use for | Color |
 |---|---|---|
-| **description** | Narration, scene-setting | gray |
-| **dialogue** | A character speaking | blue |
-| **thought** | An internal voice interjecting | violet |
-| **choice** | A player decision | amber |
+| **beat** | A dramatic unit full of prose and dialogue | white |
 | **check** | A skill / state test | green |
-| **outcome** | A consequence beat | rose |
+| **choice** | A standalone player decision (beats can also end in one) | amber |
+| **outcome** | A consequence | rose |
 | **jump** | Continue in another scene | cyan |
 
-### Connecting nodes
+### Writing in Writer View
 
-Drag from the **bottom handle** of one node to the **top handle** of another. The story
-flows along these connections. When several connections leave the same node, the first
-one whose conditions pass (lowest **priority** number first) is followed.
+Select a scene and its beats appear vertically, like a script. Inside a beat:
 
-Click a connection (edge) to edit its label, priority, and conditions. Click a node to
-edit everything about it. Press **Delete** to remove the selected node or connection —
-the tool warns you first if anything else references it.
+- **Just type.** Enter finishes a line and starts the next one (same type — dialogue
+  keeps the current speaker, for rapid exchanges). Shift+Enter makes a paragraph break.
+- **`/` changes a line's type**: on an empty line type `/dialogue`, `/thought`,
+  `/description`, `/choice` — or `/beat`, `/check`, `/outcome`, `/jump` to insert a new
+  structural node after the current beat.
+- **Speakers** are the small name above a line — click to pick a character or voice.
+  Next to a voice's name, **ⓘ** opens that voice's writing rules without leaving the page.
+- **Conditions (◇) and effects (Δ)** appear as small chips when you hover a line; click
+  to edit in a popover. The prose stays visually dominant — metadata only shows when
+  you ask for it.
+- **Choices**: a beat ending in a choice line lists its **options** below — each option
+  is a labeled connection with its own conditions ("when is this offered?") and effects
+  ("what does picking it change?"). "+ Add option" creates a connected follow-up beat.
+- Beat headers collapse (▸), rename inline, and offer move/duplicate/delete on hover.
+  Collapsed beats show just "4 lines · 2 voices · 1 conditional".
 
-### Graph vs. Write mode
+### Graph View
 
-The **Graph / Write** toggle above the canvas switches between the structural view and
-a focused writing view: the scene as a continuous document, ordered top-to-bottom, where
-you can type straight into each node's text. Use Graph to build structure, Write to
-actually write.
+Drag from a node's **bottom handle** to another's **top handle** to connect. Beat nodes
+show their title, line counts and a preview — never the full dialogue. Click a
+connection to edit its label, priority, conditions and effects; press **Delete** to
+remove a selected node or connection (with a reference warning first). Use Graph View
+for branching surgery; use Writer View for everything else.
 
 ---
 
@@ -168,6 +189,22 @@ before you commit to it.
 
 ---
 
+## 7b. Epistemic state — what happened vs. what is believed
+
+This story is about contested knowledge, so the tool refuses to collapse it. Each scene
+carries an **epistemic state** panel with five distinct lists:
+
+- **Observed** — what is physically present ("several grooves appear parallel")
+- **Institutional claims** — the official story ("damage attributed to Portuguese soldiers")
+- **Character beliefs** — who believes what, per character
+- **Player knowledge** — what the player can come to know here
+- **World truth** — writer-only; may deliberately stay unresolved
+
+Nothing here ever reaches the player automatically. An observation is not proof; a
+belief is not a fact; the world truth is yours. The panel exists to keep those
+categories honest across a long project. (Searchable via ⌘K; stripped from the runtime
+export along with the scene secret.)
+
 ## 8. Characters and Voices
 
 **Characters** are people in the world (Ved, Sam…). **Voices** are the internal
@@ -179,7 +216,13 @@ especially, fill in **writing rules** and **examples** — e.g. Stone's rule: *"
 describes physical facts. Stone should NOT automatically infer motive."* Future-you (or
 a co-writer) will rely on these.
 
-Dialogue nodes pick a character as speaker; thought nodes pick a voice.
+Dialogue lines pick a character as speaker; thought lines pick a voice.
+
+**Voice consistency tools:** every voice (and character) page shows usage stats and a
+**Show all lines** button — every line attributed to them across the whole project,
+grouped by scene. Read Stone's 200 lines in a row and you'll hear immediately where the
+voice drifted. Click any line to jump straight to its beat. While writing, the **ⓘ**
+next to a voice's name shows its rules and GOOD/BAD examples in place.
 
 ---
 
@@ -200,12 +243,13 @@ moments where *understanding*, not just discovery, should unlock new lines.
 
 ---
 
-## 10. Images
+## 10. References and images
 
-Scenes, nodes, characters and evidence all accept attached images — click **+** in any
-Images strip. Files are copied into your project's `assets/` folder. Scene images are
-shown as a mood board when the scene opens in Play mode; node images appear alongside
-their text.
+Scenes, beats, characters and evidence all accept attached images — click **+** in any
+Images strip. Files are copied into your project's `assets/` folder. On a scene, each
+image is a **reference** with a category (Mood / Location / Object / Document /
+Inscription / Architecture…), caption and source — your research wall, visible while
+writing. Scene images are also shown as a mood board when the scene opens in Play mode.
 
 ---
 
@@ -306,22 +350,24 @@ From the **Export** menu:
 
 ---
 
-## 17. A worked example (5 minutes)
+## 17. A worked example (5 minutes, no graph required)
 
-The full loop, from nothing to a reactive beat:
+The full loop, entirely in Writer View:
 
-1. **Story → +** — create scene "Trimurti Chamber".
-2. Add a **description** node: *"Ved enters the chamber."*
-3. Add a **thought** node, speaker = voice **Stone**, body *"These aren't erosion
-   marks."* Add condition: **Stone · is greater than · 5**.
-4. Add a **choice** node; connect description → thought → choice.
-5. Use **+ Add option** on the choice three times: "Examine damage", "Call Sam",
-   "Leave". On the "Examine damage" outcome add effect **Discover evidence → Tool
-   Marks**; on "Call Sam" add **Sam Trust increases by 1**.
-6. **Play** → set **Stone = 7** → ▶. The thought appears. Pick *Examine damage* — the
-   summary shows Tool Marks discovered.
-7. **Configure** → set **Stone = 2** → ▶. The thought is gone. Toggle **Debug** — it's
-   shown dimmed: `Stone is greater than 5 · 2 · FAIL`.
+1. **Story → +** — create scene "The Broken Face". Add a beat, title it *"Ved Notices
+   the Damage"*.
+2. Type the first line: *"The torch beam catches the damaged cheek."*
+3. Enter, then `/thought` — pick voice **Stone**, write *"Those aren't erosion marks."*
+   Hover the line, click **◇**, add condition **Stone · is greater than · 4**.
+4. Enter, `/dialogue` — Ved: *"Sam."* Enter — Sam: *"What?"* (the speaker chip carries
+   over; click it to switch to Sam).
+5. Type `/beat` to start *"Ved Questions Sam"*, then `/choice` inside it. Add two
+   options: *"Tell Sam about the plaque"* (Δ effects: **Sam Trust decreases by 1**, set
+   flag **VED_SHARED_DATE**) and *"Say nothing"* (set flag **VED_HID_DATE**).
+6. Switch to **GRAPH** — you see two beat nodes and two option branches, not eight
+   dialogue boxes. Switch back: all text intact.
+7. **Play** → set **Stone = 7** → ▶. The Stone thought appears; pick an option; the
+   summary shows the trust change and flags. Replay with **Stone = 2** and **Debug**
+   on — the thought shows dimmed: `Stone is greater than 4 · 2 · FAIL`.
 
-That's the whole grammar of the tool: write → connect → condition → effect → play →
-understand why.
+That's the whole grammar of the tool: write → condition → effect → play → understand why.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { EntityId, NodeExecution } from '../engine/types'
+import type { ContentExecution, EffectResult, EntityId, NodeExecution } from '../engine/types'
+import { getCharacter, getVoice } from '../engine/lookup'
 import { createProfile } from '../engine/factories'
 import { createInitialState } from '../engine/interpreter'
 import {
@@ -432,8 +433,39 @@ function Entry(props: { entry: TranscriptEntry; debug: boolean }) {
     .map((id) => project.assets.find((a) => a.id === id))
     .filter((a): a is NonNullable<typeof a> => !!a)
 
+  // Beat nodes render their content items as flowing narrative.
+  if (node.type === 'beat') {
+    return (
+      <div className="my-6">
+        {entry.viaEffects && debug && <EffectsDebug title="VIA CONNECTION" effects={entry.viaEffects} />}
+        {exec.content.map((c) => (
+          <ContentLine key={c.item.id} content={c} debug={debug} />
+        ))}
+        {images.length > 0 && (
+          <div className="mt-2 flex gap-2">
+            {images.map((a) => (
+              <img key={a.id} src={assetUrl(a.filename)} alt={a.title} className="max-h-48 rounded border border-zinc-900 object-cover" />
+            ))}
+          </div>
+        )}
+        {entry.chosenLabel && (
+          <p className="mt-3 text-sm text-zinc-500 italic">→ {entry.chosenLabel}</p>
+        )}
+        {entry.chosenEffects && debug && <EffectsDebug title="CHOICE EFFECTS" effects={entry.chosenEffects} />}
+        {debug && exec.conditions.results.length > 0 && (
+          <ConditionDebug
+            title="WHY DID THIS BEAT APPEAR?"
+            results={exec.conditions.results}
+            mode={exec.conditions.mode}
+          />
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="my-5">
+      {entry.viaEffects && debug && <EffectsDebug title="VIA CONNECTION" effects={entry.viaEffects} />}
       {speaker && (
         <div
           className="mb-1 text-xs font-bold tracking-[0.2em] uppercase"
@@ -480,6 +512,98 @@ function Entry(props: { entry: TranscriptEntry; debug: boolean }) {
       )}
 
       {debug && <ExecutionDebug exec={exec} />}
+    </div>
+  )
+}
+
+/** One line of beat content in the play transcript. Voices read distinctly
+ *  from dialogue (spec v0.2 §26): centered small-caps name, italic serif. */
+function ContentLine(props: { content: ContentExecution; debug: boolean }) {
+  const { content, debug } = props
+  const project = useProject()
+  const { item } = content
+
+  if (!content.visible) {
+    if (!debug) return null
+    return (
+      <div className="my-3 rounded border border-dashed border-zinc-800 p-2.5 opacity-70">
+        <span className="text-[9px] font-bold tracking-widest text-zinc-600 uppercase">
+          hidden {item.type}
+        </span>
+        {item.body && <p className="mt-0.5 font-serif text-sm text-zinc-600 line-through">{item.body}</p>}
+        <ConditionDebug
+          title="WHY DID THIS NOT APPEAR?"
+          results={content.conditions.results}
+          mode={content.conditions.mode}
+        />
+      </div>
+    )
+  }
+
+  const debugPanel = debug && (content.conditions.results.length > 0 || content.effects.length > 0) && (
+    <div className="mt-1">
+      {content.conditions.results.length > 0 && (
+        <ConditionDebug
+          title="VISIBLE BECAUSE"
+          results={content.conditions.results}
+          mode={content.conditions.mode}
+        />
+      )}
+      {content.effects.length > 0 && <EffectsDebug title="AFTER THIS LINE" effects={content.effects} />}
+    </div>
+  )
+
+  switch (item.type) {
+    case 'description':
+      return (
+        <div className="my-4">
+          <p className="font-serif text-[16px] leading-relaxed text-zinc-200">{item.body}</p>
+          {debugPanel}
+        </div>
+      )
+    case 'dialogue': {
+      const name = getCharacter(project, item.speakerId)?.name ?? '???'
+      return (
+        <div className="my-4">
+          <div className="mb-0.5 text-xs font-bold tracking-[0.25em] text-sky-300 uppercase">{name}</div>
+          <p className="font-serif text-[16px] leading-relaxed text-zinc-200">{item.body}</p>
+          {debugPanel}
+        </div>
+      )
+    }
+    case 'thought': {
+      const name = getVoice(project, item.speakerId)?.name ?? '???'
+      return (
+        <div className="my-5 pl-6">
+          <div className="mb-0.5 text-xs font-bold tracking-[0.25em] text-violet-400 uppercase">{name}</div>
+          <p className="font-serif text-[15px] leading-relaxed text-violet-100/80 italic">{item.body}</p>
+          {debugPanel}
+        </div>
+      )
+    }
+    case 'choice':
+      return (
+        <div className="my-4">
+          {item.body && <p className="text-sm text-zinc-500 italic">{item.body}</p>}
+          {debugPanel}
+        </div>
+      )
+  }
+}
+
+function EffectsDebug(props: { title: string; effects: EffectResult[] }) {
+  if (props.effects.length === 0) return null
+  return (
+    <div className="mt-1.5 rounded bg-zinc-900/70 p-2.5 font-mono text-[11px]">
+      <div className="mb-1.5 text-[9px] font-bold tracking-widest text-zinc-500">{props.title}</div>
+      {props.effects.map((e, i) => (
+        <div key={i} className="flex items-baseline justify-between gap-3 py-0.5">
+          <span className="text-zinc-400">{e.description}</span>
+          <span className="shrink-0 text-sky-400">
+            {e.before} → {e.after}
+          </span>
+        </div>
+      ))}
     </div>
   )
 }

@@ -4,6 +4,7 @@ import { createVoice } from '../engine/factories'
 import { findReferences } from '../engine/references'
 import { useProject, useProjectStore } from '../store/projectStore'
 import { ConfirmDelete, Field, ListDetail, Select, TextArea, TextInput } from '../components/ui'
+import { CorpusPanel } from '../components/CorpusPanel'
 
 export function VoicesView() {
   const project = useProject()
@@ -63,6 +64,8 @@ export function VoicesView() {
                 Delete
               </button>
             </div>
+
+            <CorpusPanel speakerType="voice" speakerId={voice.id} />
 
             <Field
               label="Associated variable"

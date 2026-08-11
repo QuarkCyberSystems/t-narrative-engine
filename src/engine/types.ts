@@ -76,6 +76,10 @@ export type EffectType = Effect['type']
 // ---------------------------------------------------------------------------
 
 export type NodeType =
+  /** Structural unit: a continuous dramatic beat containing content items.
+   *  Since v0.2 this is the primary narrative node in the graph. */
+  | 'beat'
+  /** Legacy standalone content nodes (pre-beat projects); still playable. */
   | 'description'
   | 'dialogue'
   | 'thought'
@@ -83,6 +87,26 @@ export type NodeType =
   | 'check'
   | 'outcome'
   | 'jump'
+
+// ---------------------------------------------------------------------------
+// Beat content (the lines that live inside a beat)
+// ---------------------------------------------------------------------------
+
+export type BeatContentType = 'description' | 'dialogue' | 'thought' | 'choice'
+
+export interface BeatContentItem {
+  id: EntityId
+  type: BeatContentType
+  /** characterId for dialogue, voiceId for thought; null otherwise. */
+  speakerId: EntityId | null
+  /** The prose; for a 'choice' item this is the prompt (options are the
+   *  beat's outgoing connections). */
+  body: string
+  conditionMode: ConditionMode
+  conditions: Condition[]
+  effects: Effect[]
+  notes: string
+}
 
 export type SpeakerType = 'none' | 'character' | 'voice'
 
@@ -106,6 +130,8 @@ export interface NarrativeNode {
   check: CheckConfig | null
   /** Only meaningful when type === 'jump'. */
   jumpToSceneId: EntityId | null
+  /** Only meaningful when type === 'beat': the lines inside the beat. */
+  content: BeatContentItem[]
   imageIds: EntityId[]
   tags: string[]
   notes: string
@@ -128,11 +154,38 @@ export interface Connection {
   priority: number
   /** For connections leaving a check node: which outcome this represents. */
   checkResult: 'success' | 'failure' | null
+  /** Applied when this connection is followed (e.g. a choice option's cost). */
+  effects: Effect[]
 }
 
 // ---------------------------------------------------------------------------
 // Scenes
 // ---------------------------------------------------------------------------
+
+/** Writer-only epistemic bookkeeping: keeps observation, claim, belief and
+ *  truth from collapsing into each other. Never shown in Play mode; stripped
+ *  from the runtime export. */
+export interface EpistemicEntry {
+  id: EntityId
+  text: string
+  evidenceIds: EntityId[]
+  notes: string
+}
+
+export interface CharacterBelief {
+  id: EntityId
+  characterId: EntityId | null
+  text: string
+  evidenceIds: EntityId[]
+}
+
+export interface EpistemicState {
+  observations: EpistemicEntry[]
+  institutionalClaims: EpistemicEntry[]
+  characterBeliefs: CharacterBelief[]
+  playerKnowledge: EpistemicEntry[]
+  worldTruth: EpistemicEntry[]
+}
 
 export interface Scene {
   id: EntityId
@@ -143,6 +196,12 @@ export interface Scene {
   situation: string
   playerObjective: string
   hiddenTruth: string
+  /** The central question creating tension in this scene (writer-only). */
+  dramaticQuestion: string
+  /** Information present in the scene the player may or may not discover.
+   *  Writer-only; never surfaces in Play mode. */
+  sceneSecret: string
+  epistemic: EpistemicState
   entryNodeId: EntityId | null
   imageIds: EntityId[]
   tags: string[]
@@ -258,11 +317,26 @@ export interface KnowledgeCard {
 // Assets (images attached for mood/reference)
 // ---------------------------------------------------------------------------
 
+export type ReferenceCategory =
+  | 'mood'
+  | 'location'
+  | 'object'
+  | 'character'
+  | 'document'
+  | 'inscription'
+  | 'architecture'
+  | 'other'
+
 export interface AssetMeta {
   id: EntityId
   /** File name inside the project's assets/ directory. */
   filename: string
   title: string
+  category: ReferenceCategory
+  caption: string
+  source: string
+  url: string
+  notes: string
 }
 
 // ---------------------------------------------------------------------------
@@ -347,12 +421,22 @@ export interface EffectResult {
   after: string
 }
 
+/** Per-line execution record inside a beat. */
+export interface ContentExecution {
+  item: BeatContentItem
+  visible: boolean
+  conditions: GroupResult
+  effects: EffectResult[]
+}
+
 export interface NodeExecution {
   node: NarrativeNode
   /** Did this node's conditions pass (i.e. is it shown to the player)? */
   visible: boolean
   conditions: GroupResult
   effects: EffectResult[]
+  /** For beat nodes: each content item's own evaluation. */
+  content: ContentExecution[]
   stateBefore: PlayerState
   stateAfter: PlayerState
 }

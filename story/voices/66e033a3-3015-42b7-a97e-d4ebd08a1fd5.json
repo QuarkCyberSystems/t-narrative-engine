@@ -1,0 +1,17 @@
+{
+  "id": "66e033a3-3015-42b7-a97e-d4ebd08a1fd5",
+  "name": "Stone",
+  "shortDescription": "Reads physical evidence.",
+  "worldview": "",
+  "voiceFunction": "Reads physical evidence.",
+  "personality": "Slow, observational, confident.",
+  "writingRules": "Stone describes physical facts. Stone should NOT automatically infer motive.",
+  "forbiddenBehaviors": "",
+  "examples": [
+    "GOOD: \"The cut continues beneath the plaster.\"",
+    "BAD: \"The colonisers deliberately covered this.\""
+  ],
+  "associatedVariableId": "d6a56620-aac7-4899-b4c5-b36a84d16272",
+  "imageIds": [],
+  "notes": ""
+}

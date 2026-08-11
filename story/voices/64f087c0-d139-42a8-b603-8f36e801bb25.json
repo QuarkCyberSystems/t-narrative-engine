@@ -1,0 +1,14 @@
+{
+  "id": "64f087c0-d139-42a8-b603-8f36e801bb25",
+  "name": "Chronology",
+  "shortDescription": "Senses when dates do not line up.",
+  "worldview": "",
+  "voiceFunction": "Senses when dates do not line up.",
+  "personality": "Precise, restless, a little obsessive.",
+  "writingRules": "",
+  "forbiddenBehaviors": "",
+  "examples": [],
+  "associatedVariableId": "c9e4f6ca-8620-4ccc-ab07-3c12ba315a59",
+  "imageIds": [],
+  "notes": ""
+}

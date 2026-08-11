@@ -1,0 +1,40 @@
+{
+  "id": "0660ae38-8a75-4eca-8579-9d1e5907598c",
+  "title": "J Inscription",
+  "evidenceType": "Inscription",
+  "description": "A carved marking read conventionally as \"J709\".",
+  "discoverySceneId": null,
+  "status": "disputed",
+  "historicalContext": "",
+  "sourceNotes": "",
+  "interpretations": [
+    {
+      "id": "54650126-fa13-412b-97e4-e13fb6df28f4",
+      "title": "Conventional reading",
+      "perspectiveType": "convention",
+      "perspectiveId": null,
+      "text": "A Portuguese-era survey mark, catalogued as J709.",
+      "notes": ""
+    },
+    {
+      "id": "12dae8cf-0456-448f-88b3-51d8240ff864",
+      "title": "Ved's chronology hypothesis",
+      "perspectiveType": "voice",
+      "perspectiveId": "64f087c0-d139-42a8-b603-8f36e801bb25",
+      "text": "The stroke order is wrong for a Latin J. It predates the survey.",
+      "notes": ""
+    },
+    {
+      "id": "95ff458d-eb8a-43aa-a85e-742deb195e3c",
+      "title": "Sam: insufficient evidence",
+      "perspectiveType": "character",
+      "perspectiveId": "14d3fe3a-d56c-4d3e-88ef-c353bb618197",
+      "text": "One inscription proves nothing. Find a second occurrence.",
+      "notes": ""
+    }
+  ],
+  "attachments": [],
+  "imageIds": [],
+  "tags": [],
+  "notes": ""
+}

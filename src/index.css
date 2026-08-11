@@ -1,0 +1,117 @@
+@import 'tailwindcss';
+@import '@xyflow/react/dist/style.css';
+
+@theme {
+  --font-sans: 'Avenir Next', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Iowan Old Style', Georgia, 'Times New Roman', serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-zinc-950 text-zinc-200 antialiased;
+  font-size: 14px;
+}
+
+/* ---------- shared form controls ---------- */
+
+.input {
+  @apply w-full rounded border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-sm text-zinc-200
+    placeholder:text-zinc-600 focus:border-zinc-600 focus:outline-none;
+}
+
+textarea.input {
+  @apply resize-y leading-relaxed;
+}
+
+select.input {
+  @apply appearance-none pr-6;
+}
+
+.btn {
+  @apply inline-flex cursor-pointer items-center gap-1.5 rounded border border-zinc-800 bg-zinc-900
+    px-2.5 py-1.5 text-sm text-zinc-300 hover:border-zinc-600 hover:text-zinc-100
+    disabled:cursor-not-allowed disabled:opacity-40;
+}
+
+.btn-primary {
+  @apply border-zinc-500 bg-zinc-200 font-medium text-zinc-950 hover:bg-white hover:text-black;
+}
+
+.btn-danger {
+  @apply hover:border-red-800 hover:text-red-400;
+}
+
+.btn-ghost {
+  @apply border-transparent bg-transparent hover:border-zinc-800 hover:bg-zinc-900;
+}
+
+.label {
+  @apply mb-1 block text-[11px] font-medium tracking-wider text-zinc-500 uppercase;
+}
+
+.section-title {
+  @apply text-[11px] font-semibold tracking-widest text-zinc-500 uppercase;
+}
+
+.tag-chip {
+  @apply inline-flex items-center gap-1 rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5
+    text-xs text-zinc-400;
+}
+
+/* ---------- graph ---------- */
+
+.react-flow {
+  @apply bg-zinc-950;
+}
+
+.react-flow__edge-path {
+  stroke: #52525c;
+}
+
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: #e4e4e7;
+  stroke-width: 2;
+}
+
+.react-flow__edge-textbg {
+  fill: #18181b;
+}
+
+.react-flow__edge-text {
+  fill: #a1a1aa;
+  font-size: 11px;
+}
+
+.react-flow__handle {
+  @apply border-zinc-500 bg-zinc-700;
+  width: 9px;
+  height: 9px;
+}
+
+.react-flow__attribution {
+  @apply bg-transparent text-zinc-700;
+}
+
+.react-flow__controls {
+  @apply overflow-hidden rounded border border-zinc-800 shadow-none;
+}
+
+.react-flow__controls-button {
+  @apply border-zinc-800 bg-zinc-900 fill-zinc-400 hover:bg-zinc-800;
+}
+
+/* ---------- scrollbars ---------- */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3f3f47 transparent;
+}

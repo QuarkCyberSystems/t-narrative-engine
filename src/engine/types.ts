@@ -1,0 +1,374 @@
+/**
+ * Domain types for the T Narrative Engine.
+ *
+ * This module (and everything under src/engine/) is plain TypeScript with no
+ * React or browser dependencies, so the interpreter can later be moved into a
+ * game-engine runtime unchanged.
+ */
+
+export type EntityId = string
+
+/** Omit that distributes over union members (plain Omit collapses unions). */
+export type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never
+
+// ---------------------------------------------------------------------------
+// Variables (world state definitions)
+// ---------------------------------------------------------------------------
+
+export type VariableType = 'number' | 'boolean'
+
+export type VariableCategory =
+  | 'skill'
+  | 'relationship'
+  | 'world'
+  | 'knowledge'
+  | 'player'
+  | 'flag'
+
+export interface Variable {
+  id: EntityId
+  name: string
+  type: VariableType
+  category: VariableCategory
+  /** Starting value for a fresh player state. */
+  initial: number | boolean
+  description: string
+}
+
+// ---------------------------------------------------------------------------
+// Conditions
+// ---------------------------------------------------------------------------
+
+export type NumericOp = 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'neq'
+
+export type Condition =
+  | { id: EntityId; kind: 'variable'; variableId: EntityId; op: NumericOp; value: number }
+  | { id: EntityId; kind: 'boolean'; variableId: EntityId; value: boolean }
+  | { id: EntityId; kind: 'evidence'; evidenceId: EntityId; discovered: boolean }
+  | { id: EntityId; kind: 'card'; cardId: EntityId; unlocked: boolean }
+  | { id: EntityId; kind: 'flag'; flag: string; present: boolean }
+  | { id: EntityId; kind: 'sceneVisited'; sceneId: EntityId; visited: boolean }
+  | { id: EntityId; kind: 'choiceMade'; connectionId: EntityId; made: boolean }
+
+export type ConditionKind = Condition['kind']
+
+/** 'all' = every condition must pass (AND); 'any' = at least one (OR). */
+export type ConditionMode = 'all' | 'any'
+
+// ---------------------------------------------------------------------------
+// Effects
+// ---------------------------------------------------------------------------
+
+export type Effect =
+  /** amount may be negative — the UI presents increase/decrease separately. */
+  | { id: EntityId; type: 'increment'; variableId: EntityId; amount: number }
+  | { id: EntityId; type: 'setNumber'; variableId: EntityId; value: number }
+  | { id: EntityId; type: 'setBoolean'; variableId: EntityId; value: boolean }
+  | { id: EntityId; type: 'discoverEvidence'; evidenceId: EntityId }
+  | { id: EntityId; type: 'unlockCard'; cardId: EntityId }
+  | { id: EntityId; type: 'addFlag'; flag: string }
+  | { id: EntityId; type: 'removeFlag'; flag: string }
+
+export type EffectType = Effect['type']
+
+// ---------------------------------------------------------------------------
+// Narrative nodes & connections
+// ---------------------------------------------------------------------------
+
+export type NodeType =
+  | 'description'
+  | 'dialogue'
+  | 'thought'
+  | 'choice'
+  | 'check'
+  | 'outcome'
+  | 'jump'
+
+export type SpeakerType = 'none' | 'character' | 'voice'
+
+export interface CheckConfig {
+  variableId: EntityId | null
+  difficulty: number
+}
+
+export interface NarrativeNode {
+  id: EntityId
+  sceneId: EntityId
+  type: NodeType
+  title: string
+  body: string
+  speakerType: SpeakerType
+  speakerId: EntityId | null
+  conditionMode: ConditionMode
+  conditions: Condition[]
+  effects: Effect[]
+  /** Only meaningful when type === 'check'. */
+  check: CheckConfig | null
+  /** Only meaningful when type === 'jump'. */
+  jumpToSceneId: EntityId | null
+  imageIds: EntityId[]
+  tags: string[]
+  notes: string
+  x: number
+  y: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Connection {
+  id: EntityId
+  sceneId: EntityId
+  sourceNodeId: EntityId
+  targetNodeId: EntityId
+  /** Choice option text when the source is a choice node. */
+  label: string
+  conditionMode: ConditionMode
+  conditions: Condition[]
+  /** Lower number = tried first when auto-advancing. */
+  priority: number
+  /** For connections leaving a check node: which outcome this represents. */
+  checkResult: 'success' | 'failure' | null
+}
+
+// ---------------------------------------------------------------------------
+// Scenes
+// ---------------------------------------------------------------------------
+
+export interface Scene {
+  id: EntityId
+  title: string
+  slug: string
+  location: string
+  summary: string
+  situation: string
+  playerObjective: string
+  hiddenTruth: string
+  entryNodeId: EntityId | null
+  imageIds: EntityId[]
+  tags: string[]
+  notes: string
+  nodes: NarrativeNode[]
+  connections: Connection[]
+  createdAt: string
+  updatedAt: string
+}
+
+// ---------------------------------------------------------------------------
+// Characters & internal voices
+// ---------------------------------------------------------------------------
+
+export interface CharacterRelationship {
+  id: EntityId
+  characterId: EntityId
+  description: string
+}
+
+export interface Character {
+  id: EntityId
+  name: string
+  role: string
+  shortDescription: string
+  biography: string
+  worldview: string
+  motivations: string
+  fears: string
+  secrets: string
+  speakingStyle: string
+  relationships: CharacterRelationship[]
+  imageIds: EntityId[]
+  tags: string[]
+  notes: string
+}
+
+export interface Voice {
+  id: EntityId
+  name: string
+  shortDescription: string
+  worldview: string
+  voiceFunction: string
+  personality: string
+  writingRules: string
+  forbiddenBehaviors: string
+  examples: string[]
+  associatedVariableId: EntityId | null
+  imageIds: EntityId[]
+  notes: string
+}
+
+// ---------------------------------------------------------------------------
+// Evidence & knowledge cards
+// ---------------------------------------------------------------------------
+
+export type EvidenceStatus =
+  | 'unknown'
+  | 'observed'
+  | 'disputed'
+  | 'corroborated'
+  | 'contradicted'
+  | 'resolved'
+
+export type PerspectiveType = 'character' | 'voice' | 'convention' | 'other'
+
+export interface EvidenceInterpretation {
+  id: EntityId
+  title: string
+  perspectiveType: PerspectiveType
+  /** Character or voice id when perspectiveType is character/voice. */
+  perspectiveId: EntityId | null
+  text: string
+  notes: string
+}
+
+export type AttachmentKind = 'url' | 'note' | 'citation' | 'image'
+
+export interface ResearchAttachment {
+  id: EntityId
+  kind: AttachmentKind
+  label: string
+  /** URL, note text, citation text, or asset id depending on kind. */
+  value: string
+}
+
+export interface Evidence {
+  id: EntityId
+  title: string
+  evidenceType: string
+  description: string
+  discoverySceneId: EntityId | null
+  status: EvidenceStatus
+  historicalContext: string
+  sourceNotes: string
+  interpretations: EvidenceInterpretation[]
+  attachments: ResearchAttachment[]
+  imageIds: EntityId[]
+  tags: string[]
+  notes: string
+}
+
+export interface KnowledgeCard {
+  id: EntityId
+  title: string
+  description: string
+  evidenceId: EntityId | null
+  tags: string[]
+  notes: string
+}
+
+// ---------------------------------------------------------------------------
+// Assets (images attached for mood/reference)
+// ---------------------------------------------------------------------------
+
+export interface AssetMeta {
+  id: EntityId
+  /** File name inside the project's assets/ directory. */
+  filename: string
+  title: string
+}
+
+// ---------------------------------------------------------------------------
+// Test play profiles
+// ---------------------------------------------------------------------------
+
+export interface PlayProfile {
+  id: EntityId
+  name: string
+  variables: Record<EntityId, number | boolean>
+  evidence: EntityId[]
+  flags: string[]
+  scenesVisited: EntityId[]
+}
+
+// ---------------------------------------------------------------------------
+// Project (fully assembled, in-memory)
+// ---------------------------------------------------------------------------
+
+export interface ProjectMeta {
+  id: EntityId
+  title: string
+  description: string
+  version: string
+  /** Bumped when the on-disk format changes; used by migrations on load. */
+  schemaVersion: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface Project {
+  meta: ProjectMeta
+  variables: Variable[]
+  characters: Character[]
+  voices: Voice[]
+  evidence: Evidence[]
+  cards: KnowledgeCard[]
+  scenes: Scene[]
+  profiles: PlayProfile[]
+  assets: AssetMeta[]
+}
+
+// ---------------------------------------------------------------------------
+// Player state (play-mode runtime)
+// ---------------------------------------------------------------------------
+
+export interface PlayerState {
+  variables: Record<EntityId, number | boolean>
+  evidence: EntityId[]
+  cards: EntityId[]
+  flags: string[]
+  scenesVisited: EntityId[]
+  /** Connection ids the player has chosen. */
+  choicesMade: EntityId[]
+  nodesVisited: EntityId[]
+}
+
+// ---------------------------------------------------------------------------
+// Interpreter results (with debug information)
+// ---------------------------------------------------------------------------
+
+export interface ConditionResult {
+  condition: Condition
+  /** Human-readable description, e.g. "Stone is greater than 5". */
+  description: string
+  /** Current value as a display string, e.g. "7". */
+  actual: string
+  passed: boolean
+}
+
+export interface GroupResult {
+  mode: ConditionMode
+  results: ConditionResult[]
+  passed: boolean
+}
+
+export interface EffectResult {
+  effect: Effect
+  /** Human-readable description, e.g. "Sam Trust 4 → 3". */
+  description: string
+  before: string
+  after: string
+}
+
+export interface NodeExecution {
+  node: NarrativeNode
+  /** Did this node's conditions pass (i.e. is it shown to the player)? */
+  visible: boolean
+  conditions: GroupResult
+  effects: EffectResult[]
+  stateBefore: PlayerState
+  stateAfter: PlayerState
+}
+
+export interface ConnectionEval {
+  connection: Connection
+  conditions: GroupResult
+  passed: boolean
+}
+
+export interface CheckResult {
+  variableId: EntityId | null
+  variableName: string
+  value: number
+  roll: number | null
+  total: number
+  difficulty: number
+  passed: boolean
+}

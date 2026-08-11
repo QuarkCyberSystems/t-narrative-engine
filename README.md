@@ -1,0 +1,169 @@
+# T Narrative Engine
+
+![T Narrative Engine — story graph editor](docs/t_narrative_engine.jpeg)
+
+A local-first authoring tool for reactive narrative games (built for **Agastya Statis**).
+Writers create scenes, branching choices, internal voices, evidence and world state —
+without writing code — then play-test the story and export it as structured JSON for a
+game engine.
+
+This is the authoring tool, not the game.
+
+**Writers: start with the [User Manual](docs/USER-MANUAL.md).** The rest of this README
+is for developers.
+
+## How to run
+
+```bash
+npm install
+npm run seed     # creates the sample project in ./story (skips if one exists)
+npm run dev      # starts the file server (:4747) and the app (:5173)
+```
+
+Open http://localhost:5173.
+
+Other commands:
+
+```bash
+npm run test     # narrative-engine test suite (vitest)
+npm run build    # typecheck + production build into dist/
+npm start        # serve the production build + API from :4747
+```
+
+## Architecture
+
+Three cleanly separated layers (spec §46):
+
+```
+AUTHORING DATA        ./story — a folder of small JSON files + assets/
+      ↓
+NARRATIVE INTERPRETER src/engine — plain TypeScript, zero React/browser deps
+      ↓
+PLAYER STATE          created per play-test run, never persisted with the story
+```
+
+| Layer | Where | Notes |
+|---|---|---|
+| Engine | `src/engine/` | Types, conditions, effects, interpreter, playthrough runner, validation, serialization. Portable to any JS runtime. |
+| UI | `src/views/`, `src/components/` | React + Tailwind + React Flow graph editor. |
+| State | `src/store/projectStore.ts` | Zustand store; every mutation marks the touched files dirty and autosaves (debounced, atomic writes). |
+| Server | `server/index.ts` | ~200-line Express file server: reads/writes the story folder, stores uploaded images, keeps backup snapshots. |
+
+## The story folder ("database")
+
+There is deliberately no database. A project is a plain folder — sync it with
+Dropbox/iCloud, or make it a git repo:
+
+```
+story/
+  project.json          # title, description, schemaVersion
+  variables.json        # all world-state variable definitions
+  assets.json           # image metadata (files live in assets/)
+  scenes/<id>.json      # one file per scene: scene + its nodes + connections
+  characters/<id>.json
+  voices/<id>.json
+  evidence/<id>.json
+  cards/<id>.json
+  profiles/<id>.json    # saved play-test profiles
+  assets/               # attached images
+  .backups/             # automatic snapshots (last 10 server runs)
+```
+
+One scene = one file, so edits touch only what changed, git diffs are per-scene, and a
+sync conflict is limited to a single scene. Concurrent edits from two windows/machines
+are detected via a revision check — the app pauses saving and offers "reload from disk"
+instead of silently overwriting (HTTP 409).
+
+Set `STORY_DIR=/path/to/folder` to use a different project folder.
+
+**Migrations:** `project.json` carries a `schemaVersion`. `migrateProject()` in
+`src/engine/serialize.ts` upgrades older folders on load; add stepwise migrations there
+when the format changes.
+
+## Narrative interpreter
+
+All narrative logic lives in `src/engine` and is UI-independent:
+
+- `evaluateCondition / evaluateConditionGroup` — with per-condition debug results
+  (description, current value, pass/fail) that power the "why did this appear?" panel.
+- `applyEffect / applyEffects` — immutable player-state updates with before/after records.
+- `executeNode` — evaluates a node's conditions; applies effects only if visible.
+  Invisible nodes are skipped over (the story continues) but recorded for debug mode.
+- `getAvailableConnections` — outgoing connections whose conditions pass, by priority.
+- `resolveCheck` — deterministic (`skill >= difficulty`) or dice (`skill + d6`), with an
+  injectable RNG for tests.
+- `startSession / chooseOption / summarizeSession` (`playthrough.ts`) — the play-mode
+  loop: advance until a choice or the end, resolve checks via success/failure
+  connections (fail-forward: a check with one path follows it either way), handle
+  cross-scene jumps, produce the playthrough summary.
+
+## Condition format
+
+Stored as tagged JSON unions (see `src/engine/types.ts`):
+
+```json
+{ "id": "…", "kind": "variable", "variableId": "…", "op": "gt", "value": 5 }
+{ "id": "…", "kind": "boolean", "variableId": "…", "value": true }
+{ "id": "…", "kind": "evidence", "evidenceId": "…", "discovered": true }
+{ "id": "…", "kind": "card", "cardId": "…", "unlocked": true }
+{ "id": "…", "kind": "flag", "flag": "told-sam", "present": true }
+{ "id": "…", "kind": "sceneVisited", "sceneId": "…", "visited": true }
+{ "id": "…", "kind": "choiceMade", "connectionId": "…", "made": true }
+```
+
+Each node/connection has `conditions[]` plus `conditionMode: "all" | "any"` (AND / OR).
+An empty list always passes. Nesting is intentionally not supported (MVP).
+
+## Effect format
+
+```json
+{ "id": "…", "type": "increment", "variableId": "…", "amount": -1 }
+{ "id": "…", "type": "setNumber", "variableId": "…", "value": 5 }
+{ "id": "…", "type": "setBoolean", "variableId": "…", "value": true }
+{ "id": "…", "type": "discoverEvidence", "evidenceId": "…" }
+{ "id": "…", "type": "unlockCard", "cardId": "…" }
+{ "id": "…", "type": "addFlag", "flag": "…" }
+{ "id": "…", "type": "removeFlag", "flag": "…" }
+```
+
+`increment` with a negative amount is a decrement — the editor presents
+increase/decrease separately.
+
+## Import / export
+
+- **Export project** — the entire assembled project as one JSON document; importing it
+  reconstructs the story folder exactly (round-trip covered by tests).
+- **Export runtime narrative** — the same narrative stripped of authoring-only data
+  (writer notes, research notes, editor coordinates). All ids, text, conditions,
+  effects, connections and variables are preserved for a game engine to consume.
+
+## Directory structure
+
+```
+server/index.ts        file server (project folder, assets, snapshots, rev check)
+scripts/seed.ts        generates the sample project into ./story
+src/engine/            the portable narrative engine + tests
+src/store/             zustand store, dirty-tracking, autosave
+src/components/        shared UI (form primitives, condition/effect editors, images)
+src/views/             app views (story graph, node editor, play mode, …)
+story/                 the sample project (committed as seed data)
+```
+
+## How to add a new node type
+
+1. Add the literal to `NodeType` in `src/engine/types.ts`.
+2. Handle any special traversal in `run()` in `src/engine/playthrough.ts`
+   (see how `check` and `jump` are handled); plain content types need nothing.
+3. Add a color in `NODE_COLORS` (`src/views/GraphCanvas.tsx`) and, if the type has
+   extra fields, editor UI in `src/views/NodeEditor.tsx` and rendering in
+   `src/views/PlayView.tsx`.
+4. Add engine tests for its traversal behavior.
+
+## Future game-engine integration
+
+The runtime export (`*-runtime.json`) is the contract: a game engine (Unity, Godot,
+Unreal, custom) re-implements or embeds the interpreter semantics — evaluate conditions
+against its own player state, apply effects, follow connections. Because `src/engine`
+has no React or browser dependencies, it can also be compiled and reused directly in any
+JS-capable runtime. The authoring tool assumes nothing about cameras, animation or 3D —
+it manages narrative only.

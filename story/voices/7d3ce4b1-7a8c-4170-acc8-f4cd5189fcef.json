@@ -1,0 +1,14 @@
+{
+  "id": "7d3ce4b1-7a8c-4170-acc8-f4cd5189fcef",
+  "name": "Ritual",
+  "shortDescription": "Understands ceremonial logic.",
+  "worldview": "",
+  "voiceFunction": "Understands ceremonial logic.",
+  "personality": "Reverent, associative.",
+  "writingRules": "",
+  "forbiddenBehaviors": "",
+  "examples": [],
+  "associatedVariableId": "f9216c10-83fe-4e6c-9284-b2fc335fb0c7",
+  "imageIds": [],
+  "notes": ""
+}

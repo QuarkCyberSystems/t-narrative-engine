@@ -1,0 +1,14 @@
+{
+  "id": "89a5cd18-bc16-4680-bf37-c6fa0af6f8df",
+  "name": "Memory",
+  "shortDescription": "Retrieves what Ved has read and seen.",
+  "worldview": "",
+  "voiceFunction": "Retrieves what Ved has read and seen.",
+  "personality": "Bookish, digressive.",
+  "writingRules": "",
+  "forbiddenBehaviors": "",
+  "examples": [],
+  "associatedVariableId": "22905853-4be6-4cd3-b4eb-c1e298a170a4",
+  "imageIds": [],
+  "notes": ""
+}

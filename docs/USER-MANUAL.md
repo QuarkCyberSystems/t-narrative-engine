@@ -47,6 +47,15 @@ exists so every feature has a working example; delete or overwrite it whenever y
 Your work **saves automatically** — watch the small "Saving… / Saved" indicator in the
 header. There is no save button to forget.
 
+### Projects: rename, switch, create
+
+The project title sits in the header next to "T NARRATIVE ENGINE" — **click it and
+type to rename** (it autosaves like everything else). The **▾** button beside it opens
+the project menu: switch to any other project on disk, or type a title and **Create**
+to start a fresh one. Each project is its own folder (`story/` for the original,
+`projects/<name>/` for new ones) with its own scenes, characters, images and backups —
+nothing is shared between projects.
+
 ---
 
 ## 3. Story: scenes and the graph

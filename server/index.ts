@@ -1,19 +1,25 @@
 /**
  * T Narrative Engine file server.
  *
- * The "database" is a plain folder (STORY_DIR, default ./story) of small JSON
- * files plus an assets/ directory of images. This server does four things:
+ * A project is a plain folder of small JSON files plus an assets/ directory.
+ * The server manages multiple projects:
  *
- *   GET  /api/project   — read every project file, return { rev, files }
- *   POST /api/save      — atomically write/delete a batch of JSON files
- *   POST /api/assets    — store an uploaded image, return its asset metadata
- *   GET  /assets/*      — serve stored images
+ *   - ./story (or STORY_DIR)      — the default/legacy project location
+ *   - ./projects/<name>/          — additional projects (or PROJECTS_DIR)
  *
- * A monotonically increasing `rev` guards against two machines (or two
- * windows) silently overwriting each other via cloud-sync: every save must
- * present the rev it loaded, and a mismatch returns 409 so the client can
- * warn instead of clobbering. Before the first write of each server run, the
- * current JSON files are snapshotted into story/.backups/.
+ * Endpoints:
+ *   GET  /api/project             — read the ACTIVE project → { rev, files }
+ *   POST /api/save                — atomically write/delete JSON files
+ *   POST /api/assets              — store an uploaded image
+ *   GET  /assets/*                — serve the active project's images
+ *   GET  /api/projects            — list all known projects
+ *   POST /api/projects/select     — switch the active project
+ *   POST /api/projects/create     — create a new empty project and switch
+ *
+ * A per-project monotonically increasing `rev` guards against two machines
+ * (or two windows) silently overwriting each other: every save must present
+ * the rev it loaded; a mismatch returns 409. Before the first write of each
+ * server run, a project's JSON files are snapshotted into <project>/.backups/.
  */
 import express from 'express'
 import fs from 'node:fs'
@@ -21,50 +27,79 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 
 const PORT = Number(process.env.PORT ?? 4747)
-const STORY_DIR = process.env.STORY_DIR ?? path.resolve(process.cwd(), 'story')
-const ASSETS_DIR = path.join(STORY_DIR, 'assets')
-const BACKUPS_DIR = path.join(STORY_DIR, '.backups')
+const ROOT = process.cwd()
+const DEFAULT_STORY_DIR = process.env.STORY_DIR ?? path.resolve(ROOT, 'story')
+const PROJECTS_DIR = process.env.PROJECTS_DIR ?? path.resolve(ROOT, 'projects')
 const MAX_BACKUPS = 10
 
 // Only these paths may be written through /api/save.
 const SAFE_JSON_PATH = /^(project|variables|assets)\.json$|^(scenes|characters|voices|evidence|cards|profiles)\/[A-Za-z0-9_-]+\.json$/
 
-fs.mkdirSync(ASSETS_DIR, { recursive: true })
+let currentDir = DEFAULT_STORY_DIR
+const revs = new Map<string, number>()
+const snapshotTaken = new Set<string>()
 
-let rev = 1
-let snapshotTakenThisRun = false
+const rev = () => revs.get(currentDir) ?? 1
+const bumpRev = () => revs.set(currentDir, rev() + 1)
+const assetsDir = () => path.join(currentDir, 'assets')
 
-function listProjectFiles(): string[] {
+fs.mkdirSync(assetsDir(), { recursive: true })
+
+/** Every directory that currently contains a project.json. */
+function knownProjects(): string[] {
+  const dirs: string[] = []
+  if (fs.existsSync(path.join(DEFAULT_STORY_DIR, 'project.json'))) dirs.push(DEFAULT_STORY_DIR)
+  if (fs.existsSync(PROJECTS_DIR)) {
+    for (const name of fs.readdirSync(PROJECTS_DIR)) {
+      const dir = path.join(PROJECTS_DIR, name)
+      if (fs.existsSync(path.join(dir, 'project.json'))) dirs.push(dir)
+    }
+  }
+  if (!dirs.includes(currentDir) && fs.existsSync(path.join(currentDir, 'project.json')))
+    dirs.push(currentDir)
+  return dirs
+}
+
+function projectTitle(dir: string): string {
+  try {
+    const meta = JSON.parse(fs.readFileSync(path.join(dir, 'project.json'), 'utf8'))
+    return typeof meta.title === 'string' ? meta.title : path.basename(dir)
+  } catch {
+    return path.basename(dir)
+  }
+}
+
+function listProjectFiles(dir: string): string[] {
   const files: string[] = []
   for (const name of ['project.json', 'variables.json', 'assets.json']) {
-    if (fs.existsSync(path.join(STORY_DIR, name))) files.push(name)
+    if (fs.existsSync(path.join(dir, name))) files.push(name)
   }
-  for (const dir of ['scenes', 'characters', 'voices', 'evidence', 'cards', 'profiles']) {
-    const abs = path.join(STORY_DIR, dir)
+  for (const sub of ['scenes', 'characters', 'voices', 'evidence', 'cards', 'profiles']) {
+    const abs = path.join(dir, sub)
     if (!fs.existsSync(abs)) continue
     for (const f of fs.readdirSync(abs)) {
-      if (f.endsWith('.json')) files.push(`${dir}/${f}`)
+      if (f.endsWith('.json')) files.push(`${sub}/${f}`)
     }
   }
   return files
 }
 
 function takeSnapshot() {
-  if (snapshotTakenThisRun) return
-  snapshotTakenThisRun = true
+  if (snapshotTaken.has(currentDir)) return
+  snapshotTaken.add(currentDir)
+  const backups = path.join(currentDir, '.backups')
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-  const dest = path.join(BACKUPS_DIR, stamp)
-  for (const rel of listProjectFiles()) {
+  const dest = path.join(backups, stamp)
+  for (const rel of listProjectFiles(currentDir)) {
     const target = path.join(dest, rel)
     fs.mkdirSync(path.dirname(target), { recursive: true })
-    fs.copyFileSync(path.join(STORY_DIR, rel), target)
+    fs.copyFileSync(path.join(currentDir, rel), target)
   }
-  // Prune old snapshots.
-  if (fs.existsSync(BACKUPS_DIR)) {
-    const snaps = fs.readdirSync(BACKUPS_DIR).sort()
+  if (fs.existsSync(backups)) {
+    const snaps = fs.readdirSync(backups).sort()
     while (snaps.length > MAX_BACKUPS) {
       const oldest = snaps.shift()!
-      fs.rmSync(path.join(BACKUPS_DIR, oldest), { recursive: true, force: true })
+      fs.rmSync(path.join(backups, oldest), { recursive: true, force: true })
     }
   }
 }
@@ -81,14 +116,14 @@ app.use(express.json({ limit: '50mb' }))
 
 app.get('/api/project', (_req, res) => {
   const files: Record<string, unknown> = {}
-  for (const rel of listProjectFiles()) {
+  for (const rel of listProjectFiles(currentDir)) {
     try {
-      files[rel] = JSON.parse(fs.readFileSync(path.join(STORY_DIR, rel), 'utf8'))
+      files[rel] = JSON.parse(fs.readFileSync(path.join(currentDir, rel), 'utf8'))
     } catch (err) {
       console.error(`Skipping unreadable file ${rel}:`, err)
     }
   }
-  res.json({ rev, files })
+  res.json({ rev: rev(), files })
 })
 
 app.post('/api/save', (req, res) => {
@@ -97,8 +132,8 @@ app.post('/api/save', (req, res) => {
     writes?: { path: string; data: unknown }[]
     deletes?: string[]
   }
-  if (typeof body.rev !== 'number' || body.rev !== rev) {
-    res.status(409).json({ error: 'stale', serverRev: rev })
+  if (typeof body.rev !== 'number' || body.rev !== rev()) {
+    res.status(409).json({ error: 'stale', serverRev: rev() })
     return
   }
   const writes = body.writes ?? []
@@ -118,13 +153,76 @@ app.post('/api/save', (req, res) => {
 
   takeSnapshot()
   for (const w of writes) {
-    atomicWrite(path.join(STORY_DIR, w.path), JSON.stringify(w.data, null, 2) + '\n')
+    atomicWrite(path.join(currentDir, w.path), JSON.stringify(w.data, null, 2) + '\n')
   }
   for (const d of deletes) {
-    fs.rmSync(path.join(STORY_DIR, d), { force: true })
+    fs.rmSync(path.join(currentDir, d), { force: true })
   }
-  rev += 1
-  res.json({ rev })
+  bumpRev()
+  res.json({ rev: rev() })
+})
+
+// ---------------------------------------------------------------------------
+// Project management
+// ---------------------------------------------------------------------------
+
+app.get('/api/projects', (_req, res) => {
+  const projects = knownProjects().map((dir) => ({
+    id: dir,
+    name: path.basename(dir),
+    title: projectTitle(dir),
+    current: dir === currentDir,
+  }))
+  res.json({ projects })
+})
+
+app.post('/api/projects/select', (req, res) => {
+  const id = String((req.body as { id?: string }).id ?? '')
+  // Only directories the server itself discovered may be selected — the
+  // client can never point us at an arbitrary path.
+  if (!knownProjects().includes(id)) {
+    res.status(400).json({ error: 'Unknown project' })
+    return
+  }
+  currentDir = id
+  fs.mkdirSync(assetsDir(), { recursive: true })
+  res.json({ ok: true, title: projectTitle(id), rev: rev() })
+})
+
+app.post('/api/projects/create', (req, res) => {
+  const title = String((req.body as { title?: string }).title ?? '').trim() || 'Untitled Project'
+  const slug =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '') || 'project'
+  let dir = path.join(PROJECTS_DIR, slug)
+  let n = 2
+  while (fs.existsSync(dir)) dir = path.join(PROJECTS_DIR, `${slug}-${n++}`)
+  fs.mkdirSync(path.join(dir, 'assets'), { recursive: true })
+
+  const now = new Date().toISOString()
+  atomicWrite(
+    path.join(dir, 'project.json'),
+    JSON.stringify(
+      {
+        id: crypto.randomUUID(),
+        title,
+        description: '',
+        version: '0.3',
+        schemaVersion: 2,
+        createdAt: now,
+        updatedAt: now,
+      },
+      null,
+      2,
+    ) + '\n',
+  )
+  atomicWrite(path.join(dir, 'variables.json'), '[]\n')
+  atomicWrite(path.join(dir, 'assets.json'), '[]\n')
+
+  currentDir = dir
+  res.json({ ok: true, id: dir, title })
 })
 
 app.post(
@@ -135,20 +233,30 @@ app.post(
     const safeName = original.replace(/[^A-Za-z0-9._-]/g, '_').slice(-80) || 'image'
     const id = crypto.randomUUID()
     const filename = `${id.slice(0, 8)}-${safeName}`
-    fs.writeFileSync(path.join(ASSETS_DIR, filename), req.body as Buffer)
-    res.json({ id, filename, title: original })
+    fs.writeFileSync(path.join(assetsDir(), filename), req.body as Buffer)
+    res.json({ id, filename, title: original, category: 'mood', caption: '', source: '', url: '', notes: '' })
   },
 )
 
-app.use('/assets', express.static(ASSETS_DIR))
+// Serve the ACTIVE project's assets (dynamic — express.static would bind to
+// the startup directory only).
+app.get('/assets/:file', (req, res) => {
+  const file = path.basename(String(req.params.file))
+  const abs = path.join(assetsDir(), file)
+  if (!fs.existsSync(abs)) {
+    res.status(404).end()
+    return
+  }
+  res.sendFile(abs)
+})
 
 // In production, serve the built frontend.
-const dist = path.resolve(process.cwd(), 'dist')
+const dist = path.resolve(ROOT, 'dist')
 if (process.env.NODE_ENV === 'production' && fs.existsSync(dist)) {
   app.use(express.static(dist))
   app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')))
 }
 
 app.listen(PORT, () => {
-  console.log(`T Narrative Engine server on http://localhost:${PORT}  (story: ${STORY_DIR})`)
+  console.log(`T Narrative Engine server on http://localhost:${PORT}  (project: ${currentDir})`)
 })

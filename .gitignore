@@ -1,5 +1,8 @@
 node_modules/
 dist/
 story/.backups/
+# Additional local projects live here — they are the writer's own work, not
+# part of this repository. Remove this line if you want to version them.
+projects/
 *.log
 .DS_Store

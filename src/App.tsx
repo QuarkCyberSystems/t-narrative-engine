@@ -9,6 +9,7 @@ import { PlayView } from './views/PlayView'
 import { SearchPalette } from './views/SearchPalette'
 import { ValidationPanel } from './views/ValidationPanel'
 import { ExportMenu } from './views/ExportMenu'
+import { ProjectMenu } from './views/ProjectMenu'
 
 const NAV: { view: MainView; label: string }[] = [
   { view: 'story', label: 'Story' },
@@ -111,10 +112,10 @@ export default function App() {
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-12 shrink-0 items-center gap-3 border-b border-zinc-900 px-4">
-        <h1 className="text-sm font-semibold tracking-[0.2em] text-zinc-300 uppercase">
+        <h1 className="shrink-0 text-sm font-semibold tracking-[0.2em] text-zinc-300 uppercase">
           T Narrative Engine
         </h1>
-        <span className="text-sm text-zinc-500">{project.meta.title}</span>
+        <ProjectMenu />
         <SaveIndicator />
         <div className="flex-1" />
         <button className="btn btn-ghost text-zinc-500" onClick={() => setSearchOpen(true)}>

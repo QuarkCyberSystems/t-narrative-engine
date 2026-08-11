@@ -3,7 +3,13 @@ import { produce } from 'immer'
 import type { Project } from '../engine/types'
 import { assembleProject, projectFilePath, splitProject } from '../engine/serialize'
 import { now } from '../engine/factories'
-import { fetchProject, saveBatch, StaleSaveError } from '../api'
+import {
+  createProjectOnServer,
+  fetchProject,
+  saveBatch,
+  selectProjectOnServer,
+  StaleSaveError,
+} from '../api'
 
 export type SaveState = 'loading' | 'idle' | 'dirty' | 'saving' | 'saved' | 'error' | 'conflict'
 
@@ -65,6 +71,10 @@ interface ProjectStore {
   setPlayFrom: (playFrom: { sceneId: string; nodeId: string } | null) => void
 
   load: () => Promise<void>
+  /** Flush pending edits, switch the server's active project, reload. */
+  switchProject: (id: string) => Promise<void>
+  /** Create a new empty project on the server and switch to it. */
+  createNewProject: (title: string) => Promise<void>
   /**
    * The single mutation entry point: apply an immer recipe to the project and
    * declare which files it touched. Everything else (updatedAt, autosave
@@ -149,6 +159,11 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
     setPlayFrom: (playFrom) => set({ playFrom }),
 
     load: async () => {
+      // Dirty keys reference the previously loaded project's entities —
+      // never carry them across a (re)load.
+      dirty.clear()
+      deleted.clear()
+      if (saveTimer) clearTimeout(saveTimer)
       const { rev, files } = await fetchProject()
       const project = assembleProject(files)
       set({
@@ -156,7 +171,22 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
         rev,
         saveState: 'idle',
         selectedSceneId: project.scenes[0]?.id ?? null,
+        selectedNodeId: null,
+        selectedConnectionId: null,
+        selectedContentId: null,
       })
+    },
+
+    switchProject: async (id) => {
+      await get().flushNow()
+      await selectProjectOnServer(id)
+      await get().load()
+    },
+
+    createNewProject: async (title) => {
+      await get().flushNow()
+      await createProjectOnServer(title)
+      await get().load()
     },
 
     update: (dirtyKeys, recipe) => {

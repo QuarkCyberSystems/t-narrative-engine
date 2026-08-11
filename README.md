@@ -76,7 +76,12 @@ sync conflict is limited to a single scene. Concurrent edits from two windows/ma
 are detected via a revision check — the app pauses saving and offers "reload from disk"
 instead of silently overwriting (HTTP 409).
 
-Set `STORY_DIR=/path/to/folder` to use a different project folder.
+**Multiple projects:** the ▾ menu next to the project title (top-left) lists every
+project, switches between them, and creates new ones. New projects live under
+`./projects/<slug>/` (gitignored by default — they're your work, not this repo's);
+the original `./story` folder remains the default. Renaming a project is just editing
+its title in the header — it's an ordinary autosaved field. Env overrides:
+`STORY_DIR` (default project folder), `PROJECTS_DIR` (where new projects are created).
 
 **Migrations:** `project.json` carries a `schemaVersion`. `migrateProject()` in
 `src/engine/serialize.ts` upgrades older folders on load; add stepwise migrations there

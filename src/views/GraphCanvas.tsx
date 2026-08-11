@@ -134,7 +134,11 @@ function NarrativeFlowNode(props: NodeProps<Node<FlowData>>) {
 
 const nodeTypes = { narrative: NarrativeFlowNode }
 
-export function GraphCanvas(props: { scene: Scene }) {
+export function GraphCanvas(props: {
+  scene: Scene
+  /** Double-clicking a node opens Writer View focused on the branch reaching it. */
+  onOpenInWriter?: (nodeId: string) => void
+}) {
   const { scene } = props
   const project = useProject()
   const update = useProjectStore((s) => s.update)
@@ -219,6 +223,7 @@ export function GraphCanvas(props: { scene: Scene }) {
       nodeTypes={nodeTypes}
       onConnect={onConnect}
       onNodeClick={(_, node) => selectNode(node.id)}
+      onNodeDoubleClick={(_, node) => props.onOpenInWriter?.(node.id)}
       onEdgeClick={(_, edge) => selectConnection(edge.id)}
       onPaneClick={() => selectNode(null)}
       onNodeDragStop={(_, node) => {

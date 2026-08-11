@@ -6,10 +6,9 @@ import { findReferences } from '../engine/references'
 import { useProject, useProjectStore } from '../store/projectStore'
 import { ConfirmDelete } from '../components/ui'
 import { GraphCanvas, NODE_COLORS } from './GraphCanvas'
-import { NodeEditor } from './NodeEditor'
-import { ConnectionEditor } from './ConnectionEditor'
-import { ScenePanel } from './ScenePanel'
 import { WriterView } from './WriterView'
+import { pathToNode } from './branch'
+import { Inspector } from './Inspector'
 
 /** Structural node types offered in the graph toolbar. Content (dialogue,
  *  thought, description) lives inside beats and is written in Writer view. */
@@ -27,6 +26,9 @@ export function StoryView() {
   const setView = useProjectStore((s) => s.setView)
 
   const [mode, setMode] = useState<'writer' | 'graph'>('writer')
+  // Branch Focus path (connection ids picked at branch points). Transient UI
+  // state only — the canonical topology stays in Scene.connections.
+  const [branchPath, setBranchPath] = useState<string[]>([])
   const [confirm, setConfirm] = useState<{
     title: string
     message: string
@@ -36,12 +38,17 @@ export function StoryView() {
 
   const scene = project.scenes.find((s) => s.id === selectedSceneId) ?? null
 
+  function switchScene(sceneId: string | null) {
+    setBranchPath([])
+    selectScene(sceneId)
+  }
+
   function addScene() {
     const s = createScene(`New Scene ${project.scenes.length + 1}`)
     update([`scene:${s.id}`], (draft) => {
       draft.scenes.push(s)
     })
-    selectScene(s.id)
+    switchScene(s.id)
   }
 
   function addNode(type: NodeType) {
@@ -106,7 +113,7 @@ export function StoryView() {
         updateWithDeletes([], [`scene:${sceneId}`], (draft) => {
           draft.scenes = draft.scenes.filter((s) => s.id !== sceneId)
         })
-        selectScene(project.scenes.find((s) => s.id !== sceneId)?.id ?? null)
+        switchScene(project.scenes.find((s) => s.id !== sceneId)?.id ?? null)
       },
     })
   }
@@ -129,9 +136,6 @@ export function StoryView() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  const selectedNode = scene?.nodes.find((n) => n.id === selectedNodeId) ?? null
-  const selectedConnection = scene?.connections.find((c) => c.id === selectedConnectionId) ?? null
-
   return (
     <div className="flex h-full min-h-0">
       {/* Scene list */}
@@ -146,7 +150,7 @@ export function StoryView() {
           {project.scenes.map((s) => (
             <button
               key={s.id}
-              onClick={() => selectScene(s.id)}
+              onClick={() => switchScene(s.id)}
               className={`block w-full cursor-pointer border-b border-zinc-900/60 px-3 py-2 text-left hover:bg-zinc-900 ${
                 s.id === selectedSceneId ? 'bg-zinc-900' : ''
               }`}
@@ -208,10 +212,26 @@ export function StoryView() {
             <div className="min-h-0 flex-1">
               {mode === 'graph' ? (
                 <ReactFlowProvider>
-                  <GraphCanvas scene={scene} />
+                  <GraphCanvas
+                    scene={scene}
+                    onOpenInWriter={(nodeId) => {
+                      setBranchPath(pathToNode(scene, nodeId))
+                      selectNode(nodeId)
+                      setMode('writer')
+                    }}
+                  />
                 </ReactFlowProvider>
               ) : (
-                <WriterView scene={scene} onDeleteNode={requestDeleteNode} />
+                <WriterView
+                  scene={scene}
+                  onDeleteNode={requestDeleteNode}
+                  branchPath={branchPath}
+                  setBranchPath={setBranchPath}
+                  onShowInGraph={(nodeId) => {
+                    selectNode(nodeId)
+                    setMode('graph')
+                  }}
+                />
               )}
             </div>
           </>
@@ -224,16 +244,10 @@ export function StoryView() {
         )}
       </div>
 
-      {/* Inspector */}
+      {/* Context Inspector: selection-aware right panel */}
       {scene && (
         <div className="w-96 shrink-0 overflow-y-auto border-l border-zinc-900">
-          {selectedNode ? (
-            <NodeEditor scene={scene} node={selectedNode} onDelete={() => requestDeleteNode(selectedNode.id)} />
-          ) : selectedConnection ? (
-            <ConnectionEditor scene={scene} connection={selectedConnection} />
-          ) : (
-            <ScenePanel scene={scene} />
-          )}
+          <Inspector scene={scene} onDeleteNode={requestDeleteNode} />
         </div>
       )}
 

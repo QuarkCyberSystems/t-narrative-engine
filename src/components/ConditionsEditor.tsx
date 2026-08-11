@@ -20,6 +20,8 @@ const KIND_LABELS: { value: Condition['kind']; label: string }[] = [
   { value: 'flag', label: 'Story flag' },
   { value: 'sceneVisited', label: 'Scene visited' },
   { value: 'choiceMade', label: 'Previous choice' },
+  { value: 'characterKnows', label: 'Character knows' },
+  { value: 'characterSeenEvidence', label: 'Character saw evidence' },
 ]
 
 /** Visual condition builder. Writers never see expressions — every condition
@@ -73,6 +75,26 @@ export function ConditionsEditor(props: {
         break
       case 'choiceMade':
         next = { id, kind, connectionId: allConnections[0]?.id ?? '', made: true }
+        break
+      case 'characterKnows': {
+        const first = project.characters.find((c) => c.knowledge.length > 0) ?? project.characters[0]
+        next = {
+          id,
+          kind,
+          characterId: first?.id ?? '',
+          knowledgeId: first?.knowledge[0]?.id ?? '',
+          knows: true,
+        }
+        break
+      }
+      case 'characterSeenEvidence':
+        next = {
+          id,
+          kind,
+          characterId: project.characters[0]?.id ?? '',
+          evidenceId: project.evidence[0]?.id ?? '',
+          seen: true,
+        }
         break
     }
     props.onChange([...props.conditions, next], props.mode)
@@ -217,6 +239,64 @@ export function ConditionsEditor(props: {
                 { value: 'true', label: 'was chosen' },
                 { value: 'false', label: 'was not chosen' },
               ]}
+            />
+          </>
+        )
+      case 'characterKnows': {
+        const character = project.characters.find((x) => x.id === c.characterId)
+        return (
+          <>
+            <Select
+              value={c.characterId}
+              onChange={(v) => {
+                const target = project.characters.find((x) => x.id === v)
+                replace(i, { ...c, characterId: v, knowledgeId: target?.knowledge[0]?.id ?? '' })
+              }}
+              options={project.characters.map((x) => ({ value: x.id, label: x.name }))}
+              placeholder="character…"
+            />
+            <Select
+              value={String(c.knows)}
+              onChange={(v) => replace(i, { ...c, knows: v === 'true' })}
+              options={[
+                { value: 'true', label: 'knows / believes' },
+                { value: 'false', label: 'does not know' },
+              ]}
+            />
+            <Select
+              value={c.knowledgeId}
+              onChange={(v) => replace(i, { ...c, knowledgeId: v })}
+              options={(character?.knowledge ?? []).map((k) => ({
+                value: k.id,
+                label: `${k.type === 'belief' ? '☁' : '✓'} ${k.text.slice(0, 40)}`,
+              }))}
+              placeholder={character?.knowledge.length ? 'entry…' : 'no entries — add on character'}
+            />
+          </>
+        )
+      }
+      case 'characterSeenEvidence':
+        return (
+          <>
+            <Select
+              value={c.characterId}
+              onChange={(v) => replace(i, { ...c, characterId: v })}
+              options={project.characters.map((x) => ({ value: x.id, label: x.name }))}
+              placeholder="character…"
+            />
+            <Select
+              value={String(c.seen)}
+              onChange={(v) => replace(i, { ...c, seen: v === 'true' })}
+              options={[
+                { value: 'true', label: 'has seen' },
+                { value: 'false', label: 'has not seen' },
+              ]}
+            />
+            <Select
+              value={c.evidenceId}
+              onChange={(v) => replace(i, { ...c, evidenceId: v })}
+              options={project.evidence.map((e) => ({ value: e.id, label: e.title }))}
+              placeholder="evidence…"
             />
           </>
         )

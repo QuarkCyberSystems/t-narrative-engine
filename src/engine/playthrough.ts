@@ -83,7 +83,9 @@ function followConnection(
   connection: Connection,
 ): EffectResult[] {
   if (connection.effects.length === 0) return []
-  const applied = applyEffects(connection.effects, session.state, project)
+  const applied = applyEffects(connection.effects, session.state, project, {
+    sceneId: connection.sceneId,
+  })
   session.state = applied.state
   return applied.results
 }

@@ -117,6 +117,34 @@ and an `epistemic` state separating observations, institutional claims, characte
 beliefs, player knowledge and world truth. All of it is stripped from the runtime
 export.
 
+## Branch Focus & Context Inspector (v0.3)
+
+Writer View focuses **one branch at a time**: linear runs render automatically, and at
+a branch point (a node with 2+ outgoing connections) the writer picks a continuation.
+The picked path is transient UI state (`src/views/branch.ts` — a list of connection
+ids); the canonical topology never changes. Breadcrumbs climb back out; sibling
+branches switch instantly; Graph double-click opens Writer focused on that node, and
+every structural block offers "Show in Graph".
+
+The right sidebar is a **Context Inspector**: selecting a thought line shows the
+voice's writing rules; a dialogue line shows the speaking character's context and
+knowledge; a check/choice/beat shows its configuration; nothing selected shows the
+scene (with progressive disclosure).
+
+## Character knowledge (v0.3)
+
+Continuity is tracked per character, never as global booleans. Each character carries a
+registry of `CharacterKnowledgeEntry` (knowledge / belief / secret, optionally linked
+to evidence, optionally `initiallyKnown`). At runtime, `PlayerState.characters` holds
+what each character currently knows and which evidence they have personally seen, with
+source-scene tracking.
+
+New effects: `grantKnowledge`, `characterSeesEvidence`.
+New conditions: `characterKnows`, `characterSeenEvidence`.
+
+Player evidence discovery, character knowledge, character belief, epistemic state and
+world truth all remain distinct — that separation is a core design rule of the story.
+
 ## Condition format
 
 Stored as tagged JSON unions (see `src/engine/types.ts`):

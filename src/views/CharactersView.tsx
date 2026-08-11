@@ -4,8 +4,11 @@ import { createCharacter } from '../engine/factories'
 import { findReferences } from '../engine/references'
 import { useProject, useProjectStore } from '../store/projectStore'
 import { ImageStrip } from '../components/ImageStrip'
-import { ConfirmDelete, Field, ListDetail, TagEditor, TextArea, TextInput } from '../components/ui'
+import { ConfirmDelete, Field, ListDetail, Select, TagEditor, TextArea, TextInput } from '../components/ui'
 import { CorpusPanel } from '../components/CorpusPanel'
+import { KnowledgePanel } from './Inspector'
+import { createKnowledgeEntry } from '../engine/factories'
+import type { KnowledgeType } from '../engine/types'
 
 export function CharactersView() {
   const project = useProject()
@@ -66,6 +69,94 @@ export function CharactersView() {
             </div>
 
             <CorpusPanel speakerType="character" speakerId={character.id} />
+
+            {/* Story memory registry: what this character CAN know/believe.
+                Effects grant these during the story; conditions test them. */}
+            <div className="rounded border border-zinc-900 p-3">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="section-title">Knowledge & beliefs</span>
+                <button
+                  className="btn px-2 py-0.5 text-xs"
+                  onClick={() =>
+                    patch(character.id, (c) => {
+                      c.knowledge.push(createKnowledgeEntry())
+                    })
+                  }
+                >
+                  + Add entry
+                </button>
+              </div>
+              <p className="mb-2 text-[11px] text-zinc-600">
+                Grant these with the “Character learns” effect; test them with the “Character knows”
+                condition. Knowledge is per-character — it never leaks between characters.
+              </p>
+              <div className="space-y-2">
+                {character.knowledge.map((entry, idx) => (
+                  <div key={entry.id} className="space-y-1.5 rounded border border-zinc-900 p-2">
+                    <div className="flex items-center gap-1.5">
+                      <Select
+                        value={entry.type}
+                        onChange={(v) =>
+                          patch(character.id, (c) => (c.knowledge[idx]!.type = v as KnowledgeType))
+                        }
+                        options={[
+                          { value: 'knowledge', label: 'Knows' },
+                          { value: 'belief', label: 'Believes' },
+                          { value: 'secret', label: 'Secret' },
+                          { value: 'witnessed', label: 'Witnessed' },
+                        ]}
+                      />
+                      <label className="flex shrink-0 items-center gap-1 text-[11px] text-zinc-500">
+                        <input
+                          type="checkbox"
+                          checked={entry.initiallyKnown}
+                          onChange={(e) =>
+                            patch(character.id, (c) => (c.knowledge[idx]!.initiallyKnown = e.target.checked))
+                          }
+                        />
+                        from the start
+                      </label>
+                      <button
+                        className="ml-auto cursor-pointer px-1 text-xs text-zinc-700 hover:text-red-400"
+                        title="Delete entry"
+                        onClick={() => patch(character.id, (c) => c.knowledge.splice(idx, 1))}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <input
+                      className="input px-2 py-1 text-xs"
+                      placeholder="What they know / believe…"
+                      value={entry.text}
+                      onChange={(e) => patch(character.id, (c) => (c.knowledge[idx]!.text = e.target.value))}
+                    />
+                    <div className="flex items-center gap-1.5">
+                      <Select
+                        value={entry.evidenceIds[0] ?? ''}
+                        onChange={(v) =>
+                          patch(character.id, (c) => (c.knowledge[idx]!.evidenceIds = v ? [v] : []))
+                        }
+                        options={project.evidence.map((e) => ({ value: e.id, label: `Evidence: ${e.title}` }))}
+                        placeholder="(no linked evidence)"
+                      />
+                      <input
+                        className="input px-2 py-1 text-[11px]"
+                        placeholder="Source note — where this is usually learned…"
+                        value={entry.sourceNote}
+                        onChange={(e) =>
+                          patch(character.id, (c) => (c.knowledge[idx]!.sourceNote = e.target.value))
+                        }
+                      />
+                    </div>
+                  </div>
+                ))}
+                {character.knowledge.length === 0 && (
+                  <p className="text-xs text-zinc-700">No entries yet.</p>
+                )}
+              </div>
+            </div>
+
+            {character.knowledge.length > 0 && <KnowledgePanel character={character} scene={null} />}
 
             <Field label="Portraits / reference images">
               <ImageStrip

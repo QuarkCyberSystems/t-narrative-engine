@@ -14,11 +14,18 @@ function conditionRefersTo(c: Condition, kind: RefKind, id: EntityId): boolean {
     case 'variable':
       return (c.kind === 'variable' || c.kind === 'boolean') && c.variableId === id
     case 'evidence':
-      return c.kind === 'evidence' && c.evidenceId === id
+      return (
+        (c.kind === 'evidence' && c.evidenceId === id) ||
+        (c.kind === 'characterSeenEvidence' && c.evidenceId === id)
+      )
     case 'card':
       return c.kind === 'card' && c.cardId === id
     case 'scene':
       return c.kind === 'sceneVisited' && c.sceneId === id
+    case 'character':
+      return (
+        (c.kind === 'characterKnows' || c.kind === 'characterSeenEvidence') && c.characterId === id
+      )
     default:
       return false
   }
@@ -32,9 +39,16 @@ function effectRefersTo(e: Effect, kind: RefKind, id: EntityId): boolean {
         e.variableId === id
       )
     case 'evidence':
-      return e.type === 'discoverEvidence' && e.evidenceId === id
+      return (
+        (e.type === 'discoverEvidence' && e.evidenceId === id) ||
+        (e.type === 'characterSeesEvidence' && e.evidenceId === id)
+      )
     case 'card':
       return e.type === 'unlockCard' && e.cardId === id
+    case 'character':
+      return (
+        (e.type === 'grantKnowledge' || e.type === 'characterSeesEvidence') && e.characterId === id
+      )
     default:
       return false
   }
@@ -127,6 +141,14 @@ export function findReferences(project: Project, kind: RefKind, id: EntityId): R
     for (const card of project.cards) {
       if (card.evidenceId === id)
         refs.push({ description: `Source evidence of card “${card.title}”`, sceneId: null, nodeId: null })
+    }
+    for (const character of project.characters) {
+      if (character.knowledge.some((k) => k.evidenceIds.includes(id)))
+        refs.push({
+          description: `Knowledge entry on character ${character.name}`,
+          sceneId: null,
+          nodeId: null,
+        })
     }
   }
   if (kind === 'scene') {

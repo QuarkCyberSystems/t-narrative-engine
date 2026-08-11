@@ -7,7 +7,7 @@ import type {
   PlayerState,
   Project,
 } from './types'
-import { getCard, getEvidence, getScene, getVariable } from './lookup'
+import { getCard, getCharacter, getEvidence, getScene, getVariable } from './lookup'
 
 const OP_LABEL: Record<NumericOp, string> = {
   gt: 'is greater than',
@@ -83,6 +83,19 @@ export function describeCondition(condition: Condition, project: Project): strin
       }
       return condition.made ? `Previously chose: ${label}` : `Did not choose: ${label}`
     }
+    case 'characterKnows': {
+      const character = getCharacter(project, condition.characterId)
+      const entry = character?.knowledge.find((k) => k.id === condition.knowledgeId)
+      const who = character?.name ?? '(missing character)'
+      const what = entry?.text ?? '(missing knowledge)'
+      const verb = entry?.type === 'belief' ? 'believes' : 'knows'
+      return condition.knows ? `${who} ${verb}: ${what}` : `${who} does not ${entry?.type === 'belief' ? 'believe' : 'know'}: ${what}`
+    }
+    case 'characterSeenEvidence': {
+      const who = getCharacter(project, condition.characterId)?.name ?? '(missing character)'
+      const what = getEvidence(project, condition.evidenceId)?.title ?? '(missing evidence)'
+      return condition.seen ? `${who} has seen: ${what}` : `${who} has not seen: ${what}`
+    }
   }
 }
 
@@ -131,6 +144,15 @@ export function evaluateCondition(
     case 'choiceMade': {
       const has = state.choicesMade.includes(condition.connectionId)
       return { condition, description, actual: has ? 'chosen' : 'not chosen', passed: has === condition.made }
+    }
+    case 'characterKnows': {
+      const has = state.characters[condition.characterId]?.known.includes(condition.knowledgeId) ?? false
+      return { condition, description, actual: has ? 'knows' : 'does not know', passed: has === condition.knows }
+    }
+    case 'characterSeenEvidence': {
+      const has =
+        state.characters[condition.characterId]?.seenEvidence.includes(condition.evidenceId) ?? false
+      return { condition, description, actual: has ? 'seen' : 'not seen', passed: has === condition.seen }
     }
   }
 }

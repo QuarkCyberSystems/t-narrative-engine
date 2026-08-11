@@ -1,6 +1,6 @@
 import type { Condition, Effect, EntityId, Project } from './types'
 import { describeCondition } from './conditions'
-import { getCard, getEvidence, getScene, getVariable } from './lookup'
+import { getCard, getCharacter, getEvidence, getScene, getVariable } from './lookup'
 
 export type Severity = 'error' | 'warning' | 'info'
 
@@ -27,6 +27,16 @@ function conditionMissingRef(c: Condition, project: Project): string | null {
       return project.scenes.some((s) => s.connections.some((x) => x.id === c.connectionId))
         ? null
         : 'a deleted choice connection'
+    case 'characterKnows': {
+      const character = getCharacter(project, c.characterId)
+      if (!character) return 'a deleted character'
+      return character.knowledge.some((k) => k.id === c.knowledgeId)
+        ? null
+        : 'a deleted knowledge entry'
+    }
+    case 'characterSeenEvidence':
+      if (!getCharacter(project, c.characterId)) return 'a deleted character'
+      return getEvidence(project, c.evidenceId) ? null : 'deleted evidence'
     case 'flag':
       return null
   }
@@ -42,6 +52,16 @@ function effectMissingRef(e: Effect, project: Project): string | null {
       return getEvidence(project, e.evidenceId) ? null : 'deleted evidence'
     case 'unlockCard':
       return getCard(project, e.cardId) ? null : 'a deleted card'
+    case 'grantKnowledge': {
+      const character = getCharacter(project, e.characterId)
+      if (!character) return 'a deleted character'
+      return character.knowledge.some((k) => k.id === e.knowledgeId)
+        ? null
+        : 'a deleted knowledge entry'
+    }
+    case 'characterSeesEvidence':
+      if (!getCharacter(project, e.characterId)) return 'a deleted character'
+      return getEvidence(project, e.evidenceId) ? null : 'deleted evidence'
     default:
       return null
   }
@@ -88,6 +108,16 @@ export function validateProject(project: Project): ValidationIssue[] {
     sceneId: EntityId | null = null,
     nodeId: EntityId | null = null,
   ) => issues.push({ id: `issue-${++n}`, severity, message, sceneId, nodeId })
+
+  // Character knowledge entries referencing deleted evidence
+  for (const character of project.characters) {
+    for (const entry of character.knowledge) {
+      for (const evId of entry.evidenceIds) {
+        if (!getEvidence(project, evId))
+          add('error', `Knowledge entry “${entry.text || 'untitled'}” on ${character.name} references deleted evidence.`)
+      }
+    }
+  }
 
   const slugCounts = new Map<string, number>()
   for (const s of project.scenes) slugCounts.set(s.slug, (slugCounts.get(s.slug) ?? 0) + 1)
@@ -143,6 +173,8 @@ export function validateProject(project: Project): ValidationIssue[] {
         const outs = scene.connections.filter((c) => c.sourceNodeId === node.id)
         if (!outs.some((c) => c.checkResult === 'failure'))
           add('warning', `Check ${where} has no failure outcome.`, scene.id, node.id)
+        if (outs.length > 0 && !outs.some((c) => c.checkResult === 'success' || c.checkResult === null))
+          add('warning', `Check ${where} has no success outcome.`, scene.id, node.id)
         if (!node.check?.variableId)
           add('error', `Check ${where} has no skill variable selected.`, scene.id, node.id)
         else if (!getVariable(project, node.check.variableId))

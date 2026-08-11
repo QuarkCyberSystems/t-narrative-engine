@@ -27,6 +27,17 @@ export function createInitialState(
 ): PlayerState {
   const variables: Record<EntityId, number | boolean> = {}
   for (const v of project.variables) variables[v.id] = v.initial
+
+  // Seed each character's runtime knowledge from their authored baseline.
+  const characters: PlayerState['characters'] = {}
+  for (const c of project.characters) {
+    characters[c.id] = {
+      known: c.knowledge.filter((k) => k.initiallyKnown).map((k) => k.id),
+      seenEvidence: [],
+      sources: {},
+    }
+  }
+
   return {
     variables: { ...variables, ...(overrides?.variables ?? {}) },
     evidence: [...(overrides?.evidence ?? [])],
@@ -35,6 +46,7 @@ export function createInitialState(
     scenesVisited: [...(overrides?.scenesVisited ?? [])],
     choicesMade: [],
     nodesVisited: [],
+    characters,
   }
 }
 
@@ -68,7 +80,8 @@ export function executeNode(
     }
   }
 
-  let { state: current, results } = applyEffects(node.effects, state, project)
+  const context = { sceneId: node.sceneId }
+  let { state: current, results } = applyEffects(node.effects, state, project, context)
 
   // Beat content: each line has its own conditions; effects of hidden lines
   // are NOT applied. Lines are evaluated in order against the evolving state,
@@ -85,7 +98,7 @@ export function executeNode(
       content.push({ item, visible: false, conditions: itemConditions, effects: [] })
       continue
     }
-    const applied = applyEffects(item.effects, current, project)
+    const applied = applyEffects(item.effects, current, project, context)
     current = applied.state
     content.push({ item, visible: true, conditions: itemConditions, effects: applied.results })
   }

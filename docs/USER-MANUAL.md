@@ -109,6 +109,50 @@ Select a scene and its beats appear vertically, like a script. Inside a beat:
 - Beat headers collapse (▸), rename inline, and offer move/duplicate/delete on hover.
   Collapsed beats show just "4 lines · 2 voices · 1 conditional".
 
+### Branch Focus — writing one path at a time
+
+When your story branches, Writer View doesn't dump every continuation into one long
+column. It follows the scene until it reaches a **branch point** (a choice's options, a
+check's success/failure), then asks you to pick one. Only that path renders; siblings
+stay intact and one click away.
+
+- **Breadcrumbs** at the top show where you are: `Trimurti Chamber › Examine the
+  damaged face › Success`. Click any crumb to climb back to that level.
+- The small amber **› branch marker** above a section shows which branch you entered —
+  click it to switch to a sibling branch instantly.
+- **↩ branch point** returns to the nearest split. Nested choices work naturally: each
+  pick adds a crumb.
+- On a choice's options, **write →** jumps straight into that option's continuation.
+- A footer note counts nodes on other branches, so nothing is ever "lost".
+
+Branch focus is pure navigation — it never copies or moves narrative data.
+
+### The Context Inspector
+
+The right panel always shows what you need for the thing you selected:
+
+- **A thought line** → the voice's bible (function, personality, rules, forbidden
+  behaviours, examples) plus that line's conditions/effects/notes.
+- **A dialogue line** → the character's motivation, speaking style, relationships, and
+  **What does this character know?** — their knowledge and beliefs, filtered to what's
+  relevant in this scene, searchable.
+- **A check / choice / beat** → its full configuration.
+- **Nothing selected** → the scene, with collapsible sections so it stays scannable.
+
+### Character knowledge — continuity you can check
+
+Every character has a **Knowledge & beliefs** registry (on their page): entries like
+*"Ved found tool marks"* (knowledge), *"Ved is drawing conclusions too quickly"*
+(belief), or secrets. Mark entries **from the start** or grant them mid-story with the
+**Character learns** / **Character sees evidence** effects. Later dialogue can then
+require **Character knows …** or **Character has seen …** conditions.
+
+Knowledge is strictly per character. The player discovering evidence doesn't mean Sam
+knows it; Sam learning it doesn't mean Meghana does. The knowledge panel shows each
+entry's status (✓ from the start · ◐ granted during the story · ✕ never granted ·
+☁ belief) and *where* it gets learned — so "does Sam know this yet?" is a glance, not
+an archaeology dig.
+
 ### Graph View
 
 Drag from a node's **bottom handle** to another's **top handle** to connect. Beat nodes

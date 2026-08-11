@@ -13,6 +13,8 @@ type EffectChoice =
   | 'unlockCard'
   | 'addFlag'
   | 'removeFlag'
+  | 'grantKnowledge'
+  | 'characterSeesEvidence'
 
 const EFFECT_OPTIONS: { value: EffectChoice; label: string }[] = [
   { value: 'increase', label: 'Increase variable' },
@@ -23,6 +25,8 @@ const EFFECT_OPTIONS: { value: EffectChoice; label: string }[] = [
   { value: 'unlockCard', label: 'Unlock knowledge card' },
   { value: 'addFlag', label: 'Set story flag' },
   { value: 'removeFlag', label: 'Remove story flag' },
+  { value: 'grantKnowledge', label: 'Character learns / believes' },
+  { value: 'characterSeesEvidence', label: 'Character sees evidence' },
 ]
 
 /** Visual effect builder — same sentence-style rows as conditions. */
@@ -69,6 +73,24 @@ export function EffectsEditor(props: { effects: Effect[]; onChange: (effects: Ef
         break
       case 'removeFlag':
         next = { id, type: 'removeFlag', flag: '' }
+        break
+      case 'grantKnowledge': {
+        const first = project.characters.find((c) => c.knowledge.length > 0) ?? project.characters[0]
+        next = {
+          id,
+          type: 'grantKnowledge',
+          characterId: first?.id ?? '',
+          knowledgeId: first?.knowledge[0]?.id ?? '',
+        }
+        break
+      }
+      case 'characterSeesEvidence':
+        next = {
+          id,
+          type: 'characterSeesEvidence',
+          characterId: project.characters[0]?.id ?? '',
+          evidenceId: project.evidence[0]?.id ?? '',
+        }
         break
     }
     props.onChange([...props.effects, next])
@@ -172,6 +194,50 @@ export function EffectsEditor(props: { effects: Effect[]; onChange: (effects: Ef
             onChange={(ev) => replace(i, { ...e, flag: ev.target.value })}
           />
         )
+      case 'grantKnowledge': {
+        const character = project.characters.find((x) => x.id === e.characterId)
+        return (
+          <>
+            <Select
+              value={e.characterId}
+              onChange={(v) => {
+                const target = project.characters.find((x) => x.id === v)
+                replace(i, { ...e, characterId: v, knowledgeId: target?.knowledge[0]?.id ?? '' })
+              }}
+              options={project.characters.map((x) => ({ value: x.id, label: x.name }))}
+              placeholder="character…"
+            />
+            <span className="shrink-0 text-xs text-zinc-500">learns</span>
+            <Select
+              value={e.knowledgeId}
+              onChange={(v) => replace(i, { ...e, knowledgeId: v })}
+              options={(character?.knowledge ?? []).map((k) => ({
+                value: k.id,
+                label: `${k.type === 'belief' ? '☁' : '✓'} ${k.text.slice(0, 40)}`,
+              }))}
+              placeholder={character?.knowledge.length ? 'entry…' : 'no entries — add on character'}
+            />
+          </>
+        )
+      }
+      case 'characterSeesEvidence':
+        return (
+          <>
+            <Select
+              value={e.characterId}
+              onChange={(v) => replace(i, { ...e, characterId: v })}
+              options={project.characters.map((x) => ({ value: x.id, label: x.name }))}
+              placeholder="character…"
+            />
+            <span className="shrink-0 text-xs text-zinc-500">sees</span>
+            <Select
+              value={e.evidenceId}
+              onChange={(v) => replace(i, { ...e, evidenceId: v })}
+              options={project.evidence.map((x) => ({ value: x.id, label: x.title }))}
+              placeholder="evidence…"
+            />
+          </>
+        )
     }
   }
 
@@ -191,6 +257,10 @@ export function EffectsEditor(props: { effects: Effect[]; onChange: (effects: Ef
         return 'Set flag'
       case 'removeFlag':
         return 'Unset flag'
+      case 'grantKnowledge':
+        return 'Learns'
+      case 'characterSeesEvidence':
+        return 'Sees'
     }
   }
 

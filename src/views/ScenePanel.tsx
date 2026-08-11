@@ -4,6 +4,7 @@ import { useProject, useProjectStore } from '../store/projectStore'
 import { ImageStrip } from '../components/ImageStrip'
 import { EpistemicEditor } from '../components/EpistemicEditor'
 import { Field, Select, TagEditor, TextArea, TextInput } from '../components/ui'
+import { Disclosure } from './Inspector'
 
 const REFERENCE_CATEGORIES: { value: ReferenceCategory; label: string }[] = [
   { value: 'mood', label: 'Mood' },
@@ -85,20 +86,22 @@ export function ScenePanel(props: { scene: Scene }) {
         />
       </Field>
 
-      <Field
-        label="Scene secret"
-        hint="Present in the scene; the player may or may not find it. Writer-only."
-      >
-        <TextArea rows={2} value={scene.sceneSecret} onChange={(v) => patch((s) => (s.sceneSecret = v))} />
-      </Field>
-
-      <Field label="Hidden truth" hint="What is actually going on. Never shown to the player.">
-        <TextArea rows={2} value={scene.hiddenTruth} onChange={(v) => patch((s) => (s.hiddenTruth = v))} />
-      </Field>
+      <Disclosure title="Secrets (writer-only)" open={Boolean(scene.sceneSecret || scene.hiddenTruth)}>
+        <div className="space-y-4 pt-1">
+          <Field
+            label="Scene secret"
+            hint="Present in the scene; the player may or may not find it."
+          >
+            <TextArea rows={2} value={scene.sceneSecret} onChange={(v) => patch((s) => (s.sceneSecret = v))} />
+          </Field>
+          <Field label="Hidden truth" hint="What is actually going on. Never shown to the player.">
+            <TextArea rows={2} value={scene.hiddenTruth} onChange={(v) => patch((s) => (s.hiddenTruth = v))} />
+          </Field>
+        </div>
+      </Disclosure>
 
       {/* Epistemic state: observation ≠ claim ≠ belief ≠ truth */}
-      <div className="rounded border border-zinc-900 p-3">
-        <span className="section-title">Epistemic state</span>
+      <Disclosure title="Epistemic state">
         <p className="mt-1 mb-3 text-[11px] text-zinc-600">
           Keep what was observed, what is claimed, what characters believe and what is true
           separate. Never shown to the player.
@@ -107,11 +110,10 @@ export function ScenePanel(props: { scene: Scene }) {
           scene={scene}
           onChange={(recipe) => patch((s) => recipe(s.epistemic))}
         />
-      </div>
+      </Disclosure>
 
       {/* References: categorized research images */}
-      <div>
-        <label className="label">References</label>
+      <Disclosure title="References" open={scene.imageIds.length > 0}>
         <p className="mb-2 text-xs text-zinc-600">
           Research material visible while writing. Scene mood images also show in Play mode.
         </p>
@@ -179,7 +181,7 @@ export function ScenePanel(props: { scene: Scene }) {
             ))}
           </div>
         )}
-      </div>
+      </Disclosure>
 
       <Field label="Entry node" hint="Where the scene starts when played.">
         <Select

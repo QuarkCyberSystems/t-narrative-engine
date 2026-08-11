@@ -57,6 +57,9 @@ interface ProjectStore {
   selectedSceneId: string | null
   selectedNodeId: string | null
   selectedConnectionId: string | null
+  /** A selected line inside a beat — drives the Context Inspector. */
+  selectedContentId: string | null
+  selectContent: (nodeId: string, contentId: string | null) => void
   /** Set by "Play from here" — consumed by the Play view. */
   playFrom: { sceneId: string; nodeId: string } | null
   setPlayFrom: (playFrom: { sceneId: string; nodeId: string } | null) => void
@@ -141,6 +144,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
     selectedSceneId: null,
     selectedNodeId: null,
     selectedConnectionId: null,
+    selectedContentId: null,
     playFrom: null,
     setPlayFrom: (playFrom) => set({ playFrom }),
 
@@ -210,10 +214,18 @@ export const useProjectStore = create<ProjectStore>((set, get) => {
 
     setView: (view) => set({ view }),
     selectScene: (sceneId) =>
-      set({ selectedSceneId: sceneId, selectedNodeId: null, selectedConnectionId: null }),
-    selectNode: (nodeId) => set({ selectedNodeId: nodeId, selectedConnectionId: null }),
+      set({
+        selectedSceneId: sceneId,
+        selectedNodeId: null,
+        selectedConnectionId: null,
+        selectedContentId: null,
+      }),
+    selectNode: (nodeId) =>
+      set({ selectedNodeId: nodeId, selectedConnectionId: null, selectedContentId: null }),
     selectConnection: (connectionId) =>
-      set({ selectedConnectionId: connectionId, selectedNodeId: null }),
+      set({ selectedConnectionId: connectionId, selectedNodeId: null, selectedContentId: null }),
+    selectContent: (nodeId, contentId) =>
+      set({ selectedNodeId: nodeId, selectedContentId: contentId, selectedConnectionId: null }),
   }
 })
 

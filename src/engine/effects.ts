@@ -1,8 +1,21 @@
-import type { Effect, EffectResult, PlayerState, Project } from './types'
-import { getCard, getEvidence, getVariable } from './lookup'
+import type { CharacterRuntimeKnowledge, Effect, EffectResult, PlayerState, Project } from './types'
+import { getCard, getCharacter, getEvidence, getVariable } from './lookup'
 import { readVariable } from './conditions'
 
+/** Where an effect is being applied from — used to record knowledge sources. */
+export interface EffectContext {
+  sceneId?: string
+}
+
 function cloneState(state: PlayerState): PlayerState {
+  const characters: Record<string, CharacterRuntimeKnowledge> = {}
+  for (const [id, k] of Object.entries(state.characters)) {
+    characters[id] = {
+      known: [...k.known],
+      seenEvidence: [...k.seenEvidence],
+      sources: { ...k.sources },
+    }
+  }
   return {
     variables: { ...state.variables },
     evidence: [...state.evidence],
@@ -11,7 +24,13 @@ function cloneState(state: PlayerState): PlayerState {
     scenesVisited: [...state.scenesVisited],
     choicesMade: [...state.choicesMade],
     nodesVisited: [...state.nodesVisited],
+    characters,
   }
+}
+
+function ensureCharacter(state: PlayerState, characterId: string): CharacterRuntimeKnowledge {
+  state.characters[characterId] ??= { known: [], seenEvidence: [], sources: {} }
+  return state.characters[characterId]
 }
 
 export function describeEffect(effect: Effect, project: Project): string {
@@ -40,6 +59,17 @@ export function describeEffect(effect: Effect, project: Project): string {
       return `Set flag: ${effect.flag}`
     case 'removeFlag':
       return `Remove flag: ${effect.flag}`
+    case 'grantKnowledge': {
+      const character = getCharacter(project, effect.characterId)
+      const entry = character?.knowledge.find((k) => k.id === effect.knowledgeId)
+      const verb = entry?.type === 'belief' ? 'believes' : 'learns'
+      return `${character?.name ?? '(missing character)'} ${verb}: ${entry?.text ?? '(missing knowledge)'}`
+    }
+    case 'characterSeesEvidence': {
+      const who = getCharacter(project, effect.characterId)?.name ?? '(missing character)'
+      const what = getEvidence(project, effect.evidenceId)?.title ?? '(missing evidence)'
+      return `${who} sees evidence: ${what}`
+    }
   }
 }
 
@@ -48,6 +78,7 @@ export function applyEffect(
   effect: Effect,
   state: PlayerState,
   project: Project,
+  context?: EffectContext,
 ): { state: PlayerState; result: EffectResult } {
   const next = cloneState(state)
   const description = describeEffect(effect, project)
@@ -105,6 +136,28 @@ export function applyEffect(
       after = 'not set'
       break
     }
+    case 'grantKnowledge': {
+      const k = ensureCharacter(next, effect.characterId)
+      const had = k.known.includes(effect.knowledgeId)
+      before = had ? 'knows' : 'does not know'
+      if (!had) {
+        k.known.push(effect.knowledgeId)
+        if (context?.sceneId) k.sources[effect.knowledgeId] = context.sceneId
+      }
+      after = 'knows'
+      break
+    }
+    case 'characterSeesEvidence': {
+      const k = ensureCharacter(next, effect.characterId)
+      const had = k.seenEvidence.includes(effect.evidenceId)
+      before = had ? 'seen' : 'not seen'
+      if (!had) {
+        k.seenEvidence.push(effect.evidenceId)
+        if (context?.sceneId) k.sources[`ev:${effect.evidenceId}`] = context.sceneId
+      }
+      after = 'seen'
+      break
+    }
   }
 
   return { state: next, result: { effect, description, before, after } }
@@ -114,11 +167,12 @@ export function applyEffects(
   effects: Effect[],
   state: PlayerState,
   project: Project,
+  context?: EffectContext,
 ): { state: PlayerState; results: EffectResult[] } {
   let current = state
   const results: EffectResult[] = []
   for (const effect of effects) {
-    const applied = applyEffect(effect, current, project)
+    const applied = applyEffect(effect, current, project, context)
     current = applied.state
     results.push(applied.result)
   }

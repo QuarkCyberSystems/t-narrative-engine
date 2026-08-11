@@ -11,6 +11,7 @@ import {
   createCharacter,
   createConnection,
   createEvidence,
+  createKnowledgeEntry,
   createNode,
   createProfile,
   createProject,
@@ -84,6 +85,17 @@ ved.shortDescription = 'An epigraphist losing faith in the official chronology.'
 const sam = createCharacter('Sam')
 sam.role = 'Colleague'
 sam.shortDescription = 'A careful archaeologist. Trusts method over intuition.'
+sam.motivations = 'Get Ved off the island safely, with his reputation intact.'
+sam.speakingStyle = 'Direct. Understated. Avoids abstract language.'
+
+const samKnowsInvestigation = createKnowledgeEntry('Ved has been investigating inscriptions')
+samKnowsInvestigation.initiallyKnown = true
+const samBelievesObsessive = createKnowledgeEntry('Ved is drawing conclusions too quickly')
+samBelievesObsessive.type = 'belief'
+samBelievesObsessive.initiallyKnown = true
+const samKnowsToolMarks = createKnowledgeEntry('Ved found tool marks on the Trimurti')
+samKnowsToolMarks.sourceNote = 'Learned when Ved calls him into the chamber.'
+sam.knowledge.push(samKnowsInvestigation, samBelievesObsessive, samKnowsToolMarks)
 const meghana = createCharacter('Meghana')
 meghana.role = 'Historian'
 meghana.shortDescription = 'Studies colonial-era restoration records.'
@@ -160,6 +172,7 @@ jInscription.interpretations = [
   },
 ]
 project.evidence.push(toolMarks, jInscription)
+samKnowsToolMarks.evidenceIds = [toolMarks.id]
 
 const card = createCard('The J That Looks Like One')
 card.description = 'You have seen this notation before — and it is not a J.'
@@ -243,7 +256,11 @@ callSam.title = 'Sam steps inside'
 callSam.speakerType = 'character'
 callSam.speakerId = sam.id
 callSam.body = '"You could have just said you found something." Sam sets down the tripod and looks up at the face. "Okay. Show me."'
-callSam.effects = [eff({ type: 'increment', variableId: samTrust.id, amount: 1 })]
+callSam.effects = [
+  eff({ type: 'increment', variableId: samTrust.id, amount: 1 }),
+  eff({ type: 'grantKnowledge', characterId: sam.id, knowledgeId: samKnowsToolMarks.id }),
+  eff({ type: 'characterSeesEvidence', characterId: sam.id, evidenceId: toolMarks.id }),
+]
 
 const leave = createNode(scene.id, 'outcome', 300, 820)
 leave.title = 'Ved leaves'

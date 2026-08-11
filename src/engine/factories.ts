@@ -2,6 +2,7 @@ import type {
   BeatContentItem,
   BeatContentType,
   Character,
+  CharacterKnowledgeEntry,
   Connection,
   EpistemicState,
   Evidence,
@@ -153,8 +154,21 @@ export function createCharacter(name: string): Character {
     secrets: '',
     speakingStyle: '',
     relationships: [],
+    knowledge: [],
     imageIds: [],
     tags: [],
+    notes: '',
+  }
+}
+
+export function createKnowledgeEntry(text = ''): CharacterKnowledgeEntry {
+  return {
+    id: uuid(),
+    type: 'knowledge',
+    text,
+    evidenceIds: [],
+    initiallyKnown: false,
+    sourceNote: '',
     notes: '',
   }
 }

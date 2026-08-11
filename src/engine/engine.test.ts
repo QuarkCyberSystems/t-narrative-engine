@@ -5,6 +5,7 @@ import {
   createCharacter,
   createConnection,
   createEvidence,
+  createKnowledgeEntry,
   createNode,
   createProject,
   createScene,
@@ -650,6 +651,136 @@ describe('acceptance scenario (spec v0.2 §39)', () => {
     expect(session.state.variables[samTrust.id]).toBe(2)
     expect(session.state.flags).toContain('VED_SHARED_DATE')
     expect(session.ended).toBe(true)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// v0.3 — Character knowledge (spec §53, §54)
+// ---------------------------------------------------------------------------
+
+describe('character knowledge', () => {
+  function knowledgeFixture() {
+    const f = fixture()
+    const sam = createCharacter('Sam')
+    const meghana = createCharacter('Meghana')
+    f.project.characters.push(sam, meghana)
+
+    const toolMarksKnown = createKnowledgeEntry('Ved found Tool Marks')
+    toolMarksKnown.evidenceIds = [f.toolMarks.id]
+    sam.knowledge.push(toolMarksKnown)
+
+    const obsessive = createKnowledgeEntry('Ved is becoming obsessive')
+    obsessive.type = 'belief'
+    obsessive.initiallyKnown = true
+    sam.knowledge.push(obsessive)
+
+    return { ...f, sam, meghana, toolMarksKnown, obsessive }
+  }
+
+  it('grantKnowledge is character-specific and records its source scene', () => {
+    const { project, scene, sam, meghana, toolMarksKnown } = knowledgeFixture()
+
+    const beat = createNode(scene.id, 'beat')
+    beat.content = [
+      beatItem('description', 'Ved shows Sam the damage.', {
+        effects: [
+          eff({ type: 'grantKnowledge', characterId: sam.id, knowledgeId: toolMarksKnown.id }),
+        ],
+      }),
+    ]
+    scene.nodes.push(beat)
+    scene.entryNodeId = beat.id
+
+    const state = createInitialState(project)
+    // Baseline: initiallyKnown seeds the state; the rest is unknown.
+    expect(state.characters[sam.id]!.known).not.toContain(toolMarksKnown.id)
+
+    const run = startSession(project, scene.id, state)
+    expect(run.state.characters[sam.id]!.known).toContain(toolMarksKnown.id)
+    expect(run.state.characters[sam.id]!.sources[toolMarksKnown.id]).toBe(scene.id)
+    // Meghana learned nothing (§53: no global boolean).
+    expect(run.state.characters[meghana.id]!.known).not.toContain(toolMarksKnown.id)
+  })
+
+  it('characterKnows and characterSeenEvidence conditions stay separate per character (§54)', () => {
+    const { project, sam, meghana, toolMarksKnown, jInscription } = knowledgeFixture()
+    let state = createInitialState(project)
+
+    // Player discovers evidence; Meghana sees it; Sam neither.
+    state = applyEffect(eff({ type: 'discoverEvidence', evidenceId: jInscription.id }), state, project).state
+    state = applyEffect(
+      eff({ type: 'characterSeesEvidence', characterId: meghana.id, evidenceId: jInscription.id }),
+      state,
+      project,
+    ).state
+
+    const samKnows = cond({
+      kind: 'characterKnows',
+      characterId: sam.id,
+      knowledgeId: toolMarksKnown.id,
+      knows: true,
+    })
+    const meghanaSeen = cond({
+      kind: 'characterSeenEvidence',
+      characterId: meghana.id,
+      evidenceId: jInscription.id,
+      seen: true,
+    })
+    const samSeen = cond({
+      kind: 'characterSeenEvidence',
+      characterId: sam.id,
+      evidenceId: jInscription.id,
+      seen: true,
+    })
+
+    expect(evaluateCondition(samKnows, state, project).passed).toBe(false)
+    expect(evaluateCondition(meghanaSeen, state, project).passed).toBe(true)
+    expect(evaluateCondition(samSeen, state, project).passed).toBe(false)
+    // Player evidence discovery did NOT leak into any character's knowledge.
+    expect(state.evidence).toContain(jInscription.id)
+    expect(state.characters[sam.id]!.seenEvidence).toHaveLength(0)
+  })
+
+  it('beliefs seeded by initiallyKnown evaluate true from the start', () => {
+    const { project, sam, obsessive } = knowledgeFixture()
+    const state = createInitialState(project)
+    const believes = cond({
+      kind: 'characterKnows',
+      characterId: sam.id,
+      knowledgeId: obsessive.id,
+      knows: true,
+    })
+    const result = evaluateCondition(believes, state, project)
+    expect(result.passed).toBe(true)
+    expect(result.description).toContain('believes')
+  })
+
+  it('later dialogue can depend on granted knowledge (§53 end-to-end)', () => {
+    const { project, scene, sam, toolMarksKnown } = knowledgeFixture()
+
+    const show = createNode(scene.id, 'beat')
+    show.title = 'Show Sam the damage'
+    show.content = [
+      beatItem('description', 'Ved angles the torch at the grooves.', {
+        effects: [eff({ type: 'grantKnowledge', characterId: sam.id, knowledgeId: toolMarksKnown.id })],
+      }),
+    ]
+    const react = createNode(scene.id, 'beat')
+    react.content = [
+      beatItem('dialogue', 'Those are chisel marks. Who else has seen this?', {
+        speakerId: sam.id,
+        conditions: [
+          cond({ kind: 'characterKnows', characterId: sam.id, knowledgeId: toolMarksKnown.id, knows: true }),
+        ],
+      }),
+    ]
+    scene.nodes.push(show, react)
+    scene.entryNodeId = show.id
+    scene.connections.push(createConnection(scene.id, show.id, react.id))
+
+    const run = startSession(project, scene.id, createInitialState(project))
+    const reactExec = run.transcript.find((e) => e.execution?.node.id === react.id)!.execution!
+    expect(reactExec.content[0]!.visible).toBe(true)
   })
 })
 

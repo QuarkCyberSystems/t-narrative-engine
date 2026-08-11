@@ -111,6 +111,15 @@ function normalizeProject(project: Project): Project {
     asset.url ??= ''
     asset.notes ??= ''
   }
+  for (const character of project.characters) {
+    character.knowledge ??= []
+    for (const entry of character.knowledge) {
+      entry.evidenceIds ??= []
+      entry.initiallyKnown ??= false
+      entry.sourceNote ??= ''
+      entry.notes ??= ''
+    }
+  }
   return project
 }
 
@@ -287,6 +296,7 @@ export function exportRuntimeJson(project: Project): string {
       role: c.role,
       shortDescription: c.shortDescription,
       speakingStyle: c.speakingStyle,
+      knowledge: c.knowledge.map(({ notes: _n, sourceNote: _s, ...k }) => k),
       tags: c.tags,
     })),
     voices: project.voices.map((v) => ({

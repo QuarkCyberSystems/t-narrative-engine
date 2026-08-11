@@ -106,6 +106,15 @@ export function SearchPalette(props: { onClose: () => void }) {
     for (const c of project.characters) {
       if (match(c.name, c.shortDescription, c.biography, c.notes, c.secrets, c.tags))
         results.push({ kind: 'character', title: c.name, context: excerpt(c.shortDescription || c.biography), view: 'characters' })
+      for (const entry of c.knowledge) {
+        if (match(entry.text, entry.sourceNote))
+          results.push({
+            kind: entry.type === 'belief' ? 'belief' : 'knowledge',
+            title: `${c.name} — ${entry.type}`,
+            context: excerpt(entry.text),
+            view: 'characters',
+          })
+      }
     }
     for (const v of project.voices) {
       if (match(v.name, v.shortDescription, v.writingRules, v.notes))

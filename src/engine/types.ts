@@ -49,6 +49,12 @@ export type Condition =
   | { id: EntityId; kind: 'flag'; flag: string; present: boolean }
   | { id: EntityId; kind: 'sceneVisited'; sceneId: EntityId; visited: boolean }
   | { id: EntityId; kind: 'choiceMade'; connectionId: EntityId; made: boolean }
+  /** Does a specific character know/believe a registered knowledge entry?
+   *  Per-character — Sam knowing something says nothing about Meghana. */
+  | { id: EntityId; kind: 'characterKnows'; characterId: EntityId; knowledgeId: EntityId; knows: boolean }
+  /** Has a specific character personally seen a piece of evidence? Distinct
+   *  from the player's global evidence discovery. */
+  | { id: EntityId; kind: 'characterSeenEvidence'; characterId: EntityId; evidenceId: EntityId; seen: boolean }
 
 export type ConditionKind = Condition['kind']
 
@@ -68,6 +74,10 @@ export type Effect =
   | { id: EntityId; type: 'unlockCard'; cardId: EntityId }
   | { id: EntityId; type: 'addFlag'; flag: string }
   | { id: EntityId; type: 'removeFlag'; flag: string }
+  /** A character learns / comes to believe a registered knowledge entry. */
+  | { id: EntityId; type: 'grantKnowledge'; characterId: EntityId; knowledgeId: EntityId }
+  /** A character personally sees a piece of evidence. */
+  | { id: EntityId; type: 'characterSeesEvidence'; characterId: EntityId; evidenceId: EntityId }
 
 export type EffectType = Effect['type']
 
@@ -222,6 +232,28 @@ export interface CharacterRelationship {
   description: string
 }
 
+/**
+ * A registered piece of character knowledge (spec v0.3 §26-34): something a
+ * character can know, believe, or keep secret. Entries are authored on the
+ * character; whether the character HAS them at a given story moment lives in
+ * PlayerState (initiallyKnown seeds a fresh state). Knowledge is strictly
+ * per-character — never a global boolean.
+ */
+export type KnowledgeType = 'knowledge' | 'belief' | 'secret' | 'witnessed'
+
+export interface CharacterKnowledgeEntry {
+  id: EntityId
+  type: KnowledgeType
+  text: string
+  /** Optional link to the evidence this knowledge concerns. */
+  evidenceIds: EntityId[]
+  /** Part of the character's starting state? */
+  initiallyKnown: boolean
+  /** Writer note on where/how this is typically learned. */
+  sourceNote: string
+  notes: string
+}
+
 export interface Character {
   id: EntityId
   name: string
@@ -234,6 +266,7 @@ export interface Character {
   secrets: string
   speakingStyle: string
   relationships: CharacterRelationship[]
+  knowledge: CharacterKnowledgeEntry[]
   imageIds: EntityId[]
   tags: string[]
   notes: string
@@ -383,6 +416,15 @@ export interface Project {
 // Player state (play-mode runtime)
 // ---------------------------------------------------------------------------
 
+/** Per-character knowledge at runtime. `sources` maps a knowledgeId (or
+ *  `ev:<evidenceId>`) to the scene where it was acquired, for continuity
+ *  debugging ("why does Sam know this?"). */
+export interface CharacterRuntimeKnowledge {
+  known: EntityId[]
+  seenEvidence: EntityId[]
+  sources: Record<string, EntityId>
+}
+
 export interface PlayerState {
   variables: Record<EntityId, number | boolean>
   evidence: EntityId[]
@@ -392,6 +434,9 @@ export interface PlayerState {
   /** Connection ids the player has chosen. */
   choicesMade: EntityId[]
   nodesVisited: EntityId[]
+  /** What each character knows/has seen — kept strictly separate from the
+   *  player's own knowledge (spec v0.3 §33, §59). */
+  characters: Record<EntityId, CharacterRuntimeKnowledge>
 }
 
 // ---------------------------------------------------------------------------

@@ -100,6 +100,33 @@ Five distinct lists per scene (observed / claims / beliefs / player knowledge / 
 truth) rather than free-form notes — the point is preventing category collapse, and
 structure is what enforces it. Stripped from runtime export along with sceneSecret.
 
+## v0.3 — Branch focus, inspector, story memory
+
+### 16. Branch focus is a walk, not a model
+
+The focused path is a transient list of connection ids consumed at branch points
+(`src/views/branch.ts`). Edits that invalidate a path entry simply pause the walk at
+that branch point again — no synchronization, no duplicated state, nothing persisted.
+
+### 17. The Inspector reuses the selection system
+
+Selecting a line (`selectedContentId`) drives voice/character context; node and
+connection selection keep their existing editors; the scene panel gained progressive
+disclosure. One right panel, no modals.
+
+### 18. Character knowledge = registry + runtime grants
+
+Entries are authored per character (typed knowledge/belief/secret, optional evidence
+links, `initiallyKnown`). Runtime possession lives in `PlayerState.characters` with
+source-scene tracking. Same grant/test mechanism covers beliefs (spec's
+`character_belief_set` ≈ granting a belief-typed entry). `character_forgets` skipped as
+the spec allows.
+
+### 19. Read mode deferred
+
+Writer View's block controls are already hover-only; a dedicated EDIT/READ toggle was
+optional and is architecturally trivial to add later (hide chips + insertion rows).
+
 ## Deferred (deliberately)
 
 Undo/redo (spec marks optional), nested condition groups, per-entity file locking,
